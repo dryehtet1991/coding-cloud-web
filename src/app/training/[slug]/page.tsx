@@ -148,7 +148,7 @@ const coursesData: Record<string, CourseDetail> = {
     title: "Kids & Youth Computing (Scratch & ICT)",
     subtitle:
       "A fun, interactive introduction to coding logic, animation, game design, and safe digital literacy for young learners.",
-    duration: "8 Weeks (16 Hours)",
+    duration: "6 Weeks / Term (12 Hours)",
     level: "Ages 8 – 15 (No Prior Experience)",
     schedule: "Weekend Morning Batches",
     mode: "Online (Live Interactive) & In-Person",
@@ -205,7 +205,7 @@ const coursesData: Record<string, CourseDetail> = {
     title: "Spreadsheets, Data Modeling & Databases",
     subtitle:
       "Master business spreadsheet formulas, interactive dashboards, relational database design, and SQL querying for modern workplaces.",
-    duration: "8 Weeks (24 Hours)",
+    duration: "6 Weeks (18 Hours)",
     level: "Beginner to Intermediate",
     schedule: "Weekday Evening / Weekend Batches",
     mode: "Online (Live Zoom) & In-Person",
@@ -257,13 +257,19 @@ const coursesData: Record<string, CourseDetail> = {
   },
 };
 
+export function generateStaticParams() {
+  return Object.keys(coursesData).map((slug) => ({
+    slug,
+  }));
+}
+
 export default async function CourseSyllabusPage({
   params,
 }: {
-  params: Promise<{ slug: string }>;
+  params: Promise<{ slug: string }> | { slug: string };
 }) {
-  const { slug } = await params;
-  const course = coursesData[slug];
+  const resolvedParams = await params;
+  const course = coursesData[resolvedParams.slug];
 
   if (!course) {
     notFound();
