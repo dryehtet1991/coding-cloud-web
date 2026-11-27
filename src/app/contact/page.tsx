@@ -583,7 +583,7 @@ export default function ContactPage() {
                   Admissions &amp; Scholarships
                 </p>
                 <p className="mt-1 text-neutral-300">
-                  admissions@codingcloud.edu.mm
+                  admissions@codingcloud.org
                 </p>
               </div>
 
@@ -592,7 +592,7 @@ export default function ContactPage() {
                   Enterprise IT Solutions
                 </p>
                 <p className="mt-1 text-neutral-300">
-                  solutions@codingcloud.com.mm
+                  solutions@codingcloud.org
                 </p>
               </div>
 
@@ -600,7 +600,7 @@ export default function ContactPage() {
                 <p className="text-xs font-semibold uppercase tracking-wider text-amber-400">
                   Phone / Viber / Telegram
                 </p>
-                <p className="mt-1 text-neutral-300">+95 9 000 000 000</p>
+                <p className="mt-1 text-neutral-300">+95 9 780 043 898</p>
               </div>
 
               <div>
