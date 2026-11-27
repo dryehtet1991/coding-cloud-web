@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import ChatWidget from "@/components/ChatWidget";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -215,7 +216,7 @@ export default function RootLayout({
           <div className="border-t border-neutral-800/90 bg-neutral-950">
             <div className="max-w-7xl mx-auto px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-neutral-500">
               <p>
-                &copy; 2026 Coding Cloud Best IT Solution. All rights reserved.              rights reserved.
+                &copy; 2026 Coding Cloud Best IT Solution. All rights reserved.
               </p>
               <div className="flex items-center gap-6">
                 <Link href="/training" className="hover:text-amber-400 transition">
@@ -231,6 +232,9 @@ export default function RootLayout({
             </div>
           </div>
         </footer>
+
+        {/* Floating Quick-Reply Widget on Every Page */}
+        <ChatWidget />
       </body>
     </html>
   );
