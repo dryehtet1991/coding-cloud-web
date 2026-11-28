@@ -1,17 +1,9 @@
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
+import { createClient } from "@supabase/supabase-js";
 
 export async function POST(request: Request) {
   try {
-    const apiKey = process.env.RESEND_API_KEY;
-    if (!apiKey) {
-      return NextResponse.json(
-        { error: "Email service is not configured." },
-        { status: 500 }
-      );
-    }
-
-    const resend = new Resend(apiKey);
     const formData = await request.formData();
 
     const inquiryType = String(formData.get("inquiryType") || "");
@@ -36,7 +28,85 @@ export async function POST(request: Request) {
       );
     }
 
+    let photoBuffer: Buffer | null = null;
+    if (photoFile && photoFile.size > 0) {
+      if (photoFile.size > 4 * 1024 * 1024) {
+        return NextResponse.json(
+          { error: "Photo size must be under 4MB." },
+          { status: 400 }
+        );
+      }
+      const arrayBuffer = await photoFile.arrayBuffer();
+      photoBuffer = Buffer.from(arrayBuffer);
+    }
+
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+    if (!supabaseUrl || !supabaseServiceKey) {
+      return NextResponse.json(
+        { error: "Database service is not configured." },
+        { status: 500 }
+      );
+    }
+
+    const supabase = createClient(supabaseUrl, supabaseServiceKey);
+    let photoUrl: string | null = null;
+
+    if (photoFile && photoBuffer) {
+      const fileExt = photoFile.name.split(".").pop() || "jpg";
+      const safeName = fullName.toLowerCase().replace(/[^a-z0-9]/g, "-") || "applicant";
+      const filePath = `${Date.now()}-${safeName}.${fileExt}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from("passport-photos")
+        .upload(filePath, photoBuffer, {
+          contentType: photoFile.type || "image/jpeg",
+          upsert: false,
+        });
+
+      if (uploadError) {
+        return NextResponse.json(
+          { error: `Failed to upload passport photo: ${uploadError.message}` },
+          { status: 500 }
+        );
+      }
+
+      const { data: publicUrlData } = supabase.storage
+        .from("passport-photos")
+        .getPublicUrl(filePath);
+
+      photoUrl = publicUrlData.publicUrl;
+    }
+
     const isSolution = inquiryType.startsWith("solution:");
+
+    const { error: dbError } = await supabase.from("applications").insert([
+      {
+        inquiry_type: inquiryType,
+        full_name: fullName,
+        email,
+        phone,
+        gender: isSolution ? null : gender || null,
+        dob: isSolution ? null : dob || null,
+        nrc: isSolution ? null : nrc || null,
+        education: isSolution ? null : education || null,
+        city: isSolution ? null : city || null,
+        learning_mode: isSolution ? null : learningMode || null,
+        company_name: isSolution ? companyName || null : null,
+        project_budget: isSolution ? projectBudget || null : null,
+        message,
+        photo_url: photoUrl,
+        status: "new",
+      },
+    ]);
+
+    if (dbError) {
+      return NextResponse.json(
+        { error: `Failed to save application record: ${dbError.message}` },
+        { status: 500 }
+      );
+    }
 
     const detailsLines = [
       "New Application / Inquiry from Coding Cloud Website",
@@ -63,40 +133,41 @@ export async function POST(request: Request) {
       );
     }
 
-    detailsLines.push("", "Additional Details / Message:", message);
-
-    const attachments: { filename: string; content: Buffer }[] = [];
-
-    if (photoFile && photoFile.size > 0) {
-      if (photoFile.size > 4 * 1024 * 1024) {
-        return NextResponse.json(
-          { error: "Photo size must be under 4MB." },
-          { status: 400 }
-        );
-      }
-      const arrayBuffer = await photoFile.arrayBuffer();
-      attachments.push({
-        filename: photoFile.name || "passport-photo.jpg",
-        content: Buffer.from(arrayBuffer),
-      });
+    if (photoUrl) {
+      detailsLines.push(`Passport Photo URL  : ${photoUrl}`);
     }
 
-    const receiverEmail =
-      process.env.CONTACT_RECEIVER_EMAIL || "admissions@codingcloud.edu.mm";
+    detailsLines.push("", "Additional Details / Message:", message);
 
-    const { error } = await resend.emails.send({
-      from: "Coding Cloud <onboarding@resend.dev>",
-      to: receiverEmail,
-      subject: `[Coding Cloud] ${inquiryType} - ${fullName}`,
-      text: detailsLines.join("\n"),
-      attachments: attachments.length > 0 ? attachments : undefined,
-    });
+    const apiKey = process.env.RESEND_API_KEY;
+    if (apiKey) {
+      const resend = new Resend(apiKey);
+      const attachments: { filename: string; content: Buffer }[] = [];
 
-    if (error) {
-      return NextResponse.json(
-        { error: "Failed to send email notification." },
-        { status: 500 }
-      );
+      if (photoFile && photoBuffer) {
+        attachments.push({
+          filename: photoFile.name || "passport-photo.jpg",
+          content: photoBuffer,
+        });
+      }
+
+      const receiverEmail =
+        process.env.CONTACT_RECEIVER_EMAIL || "admissions@codingcloud.edu.mm";
+
+      const { error: emailError } = await resend.emails.send({
+        from: "Coding Cloud <onboarding@resend.dev>",
+        to: receiverEmail,
+        subject: `[Coding Cloud] ${inquiryType} - ${fullName}`,
+        text: detailsLines.join("\n"),
+        attachments: attachments.length > 0 ? attachments : undefined,
+      });
+
+      if (emailError) {
+        return NextResponse.json(
+          { error: "Saved to database, but failed to send email notification." },
+          { status: 500 }
+        );
+      }
     }
 
     return NextResponse.json({ success: true });
