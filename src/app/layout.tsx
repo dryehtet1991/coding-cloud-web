@@ -59,6 +59,9 @@ export default function RootLayout({
               <Link href="/about" className="hover:text-amber-400 transition">
                 About Us
               </Link>
+              <Link href="/scholar" className="hover:text-amber-400 transition">
+                Scholar
+              </Link>
               <Link
                 href="/contact"
                 className="px-4 py-2 rounded-lg bg-amber-400 text-neutral-950 font-semibold hover:bg-amber-300 transition"
@@ -193,6 +196,11 @@ export default function RootLayout({
                 <li>
                   <Link href="/about" className="hover:text-amber-400 transition">
                     About Us
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/scholar" className="hover:text-amber-400 transition">
+                    Scholar
                   </Link>
                 </li>
                 <li>
