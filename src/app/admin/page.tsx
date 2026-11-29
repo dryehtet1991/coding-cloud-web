@@ -3,6 +3,12 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 
+interface AnswerFileItem {
+  name: string;
+  url: string;
+  uploaded_at: string;
+}
+
 interface ApplicationItem {
   id: string;
   inquiry_type: string;
@@ -20,6 +26,8 @@ interface ApplicationItem {
   message: string;
   photo_url: string | null;
   status: string;
+  question_pdf_url?: string | null;
+  answer_files?: AnswerFileItem[];
   created_at: string;
 }
 
@@ -46,6 +54,10 @@ export default function AdminPortalPage() {
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [selectedApp, setSelectedApp] = useState<ApplicationItem | null>(null);
 
+  // Question Paper PDF upload state
+  const [questionPdfFile, setQuestionPdfFile] = useState<File | null>(null);
+  const [uploadingPdf, setUploadingPdf] = useState(false);
+
   const fetchApplications = async (pwd: string) => {
     setLoading(true);
     setErrorMsg("");
@@ -53,6 +65,14 @@ export default function AdminPortalPage() {
       const res = await fetch("/api/admin/applications", {
         headers: { "x-admin-password": pwd },
       });
+
+      if (res.status === 404) {
+        setAuthenticated(false);
+        sessionStorage.removeItem("cc_admin_pwd");
+        setErrorMsg("Admin API route (/api/admin/applications) not found.");
+        return false;
+      }
+
       const data = await res.json();
 
       if (!res.ok) {
@@ -117,6 +137,47 @@ export default function AdminPortalPage() {
       }
     } finally {
       setUpdatingId(null);
+    }
+  };
+
+  const handleUploadQuestionPdf = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedApp || !questionPdfFile) return;
+
+    setUploadingPdf(true);
+    setToastMsg("");
+    setErrorMsg("");
+
+    try {
+      const formData = new FormData();
+      formData.append("id", selectedApp.id);
+      formData.append("questionPdf", questionPdfFile);
+
+      const res = await fetch("/api/admin/applications", {
+        method: "POST",
+        headers: {
+          "x-admin-password": adminPassword,
+        },
+        body: formData,
+      });
+
+      const data = await res.json();
+      if (res.ok && data.application) {
+        setApplications((prev) =>
+          prev.map((item) =>
+            item.id === selectedApp.id ? data.application : item
+          )
+        );
+        setSelectedApp(data.application);
+        setQuestionPdfFile(null);
+        setToastMsg(
+          `Question Paper PDF assigned to ${data.application.full_name}.`
+        );
+      } else {
+        setErrorMsg(data.error || "Failed to upload Question PDF.");
+      }
+    } finally {
+      setUploadingPdf(false);
     }
   };
 
@@ -329,7 +390,7 @@ export default function AdminPortalPage() {
                 <th className="px-4 py-3.5">Applicant</th>
                 <th className="px-4 py-3.5">Program</th>
                 <th className="px-4 py-3.5">Contact</th>
-                <th className="px-4 py-3.5">City / Mode</th>
+                <th className="px-4 py-3.5">Placement Test</th>
                 <th className="px-4 py-3.5">Status</th>
                 <th className="px-4 py-3.5 text-right">Details</th>
               </tr>
@@ -345,88 +406,102 @@ export default function AdminPortalPage() {
                   </td>
                 </tr>
               ) : (
-                filteredApps.map((app) => (
-                  <tr
-                    key={app.id}
-                    className="hover:bg-zinc-800/40 transition"
-                  >
-                    <td className="px-4 py-3.5">
-                      <div className="flex items-center gap-3">
-                        {app.photo_url ? (
-                          <img
-                            src={app.photo_url}
-                            alt={app.full_name}
-                            className="w-10 h-10 rounded-lg object-cover border border-zinc-700 shrink-0"
-                          />
-                        ) : (
-                          <div className="w-10 h-10 rounded-lg bg-zinc-800 flex items-center justify-center text-xs font-bold text-amber-400 shrink-0">
-                            {app.full_name.charAt(0).toUpperCase()}
-                          </div>
-                        )}
-                        <div>
-                          <div className="font-semibold text-white">
-                            {app.full_name}
-                          </div>
-                          <div className="text-xs text-zinc-400">
-                            {new Date(app.created_at).toLocaleDateString()}
+                filteredApps.map((app) => {
+                  const ansCount = Array.isArray(app.answer_files)
+                    ? app.answer_files.length
+                    : 0;
+                  return (
+                    <tr
+                      key={app.id}
+                      className="hover:bg-zinc-800/40 transition"
+                    >
+                      <td className="px-4 py-3.5">
+                        <div className="flex items-center gap-3">
+                          {app.photo_url ? (
+                            <img
+                              src={app.photo_url}
+                              alt={app.full_name}
+                              className="w-10 h-10 rounded-lg object-cover border border-zinc-700 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-10 h-10 rounded-lg bg-zinc-800 flex items-center justify-center text-xs font-bold text-amber-400 shrink-0">
+                              {app.full_name.charAt(0).toUpperCase()}
+                            </div>
+                          )}
+                          <div>
+                            <div className="font-semibold text-white">
+                              {app.full_name}
+                            </div>
+                            <div className="text-xs text-zinc-400">
+                              {new Date(app.created_at).toLocaleDateString()}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    </td>
+                      </td>
 
-                    <td className="px-4 py-3.5 text-xs text-zinc-300">
-                      {app.inquiry_type}
-                    </td>
+                      <td className="px-4 py-3.5 text-xs text-zinc-300">
+                        {app.inquiry_type}
+                      </td>
 
-                    <td className="px-4 py-3.5">
-                      <div className="text-xs text-zinc-200">{app.email}</div>
-                      <div className="text-xs text-zinc-400">{app.phone}</div>
-                    </td>
+                      <td className="px-4 py-3.5">
+                        <div className="text-xs text-zinc-200">{app.email}</div>
+                        <div className="text-xs text-zinc-400">{app.phone}</div>
+                      </td>
 
-                    <td className="px-4 py-3.5">
-                      <div className="text-xs text-zinc-200">
-                        {app.city || "N/A"}
-                      </div>
-                      <div className="text-xs text-zinc-400">
-                        {app.learning_mode || "N/A"}
-                      </div>
-                    </td>
+                      <td className="px-4 py-3.5 text-xs">
+                        <div className="text-zinc-300">
+                          {app.question_pdf_url ? (
+                            <span className="text-emerald-400">
+                              PDF Assigned
+                            </span>
+                          ) : (
+                            <span className="text-zinc-500">No PDF yet</span>
+                          )}
+                        </div>
+                        <div className="text-zinc-400 mt-0.5">
+                          Answers: {ansCount} file(s)
+                        </div>
+                      </td>
 
-                    <td className="px-4 py-3.5">
-                      <select
-                        value={app.status || "new"}
-                        disabled={updatingId === app.id}
-                        onChange={(e) =>
-                          handleStatusChange(app.id, e.target.value)
-                        }
-                        className="rounded-lg bg-zinc-950 border border-zinc-700 focus:border-amber-400 px-2.5 py-1.5 text-xs font-semibold text-amber-400 focus:outline-none cursor-pointer"
-                      >
-                        {STATUS_OPTIONS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
+                      <td className="px-4 py-3.5">
+                        <select
+                          value={app.status || "new"}
+                          disabled={updatingId === app.id}
+                          onChange={(e) =>
+                            handleStatusChange(app.id, e.target.value)
+                          }
+                          className="rounded-lg bg-zinc-950 border border-zinc-700 focus:border-amber-400 px-2.5 py-1.5 text-xs font-semibold text-amber-400 focus:outline-none cursor-pointer"
+                        >
+                          {STATUS_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
 
-                    <td className="px-4 py-3.5 text-right">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedApp(app)}
-                        className="rounded-lg bg-zinc-800 hover:bg-zinc-700 px-3 py-1.5 text-xs font-semibold text-zinc-200 transition cursor-pointer"
-                      >
-                        View
-                      </button>
-                    </td>
-                  </tr>
-                ))
+                      <td className="px-4 py-3.5 text-right">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedApp(app);
+                            setQuestionPdfFile(null);
+                          }}
+                          className="rounded-lg bg-zinc-800 hover:bg-zinc-700 px-3 py-1.5 text-xs font-semibold text-zinc-200 transition cursor-pointer"
+                        >
+                          View / Test
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
         </div>
       </main>
 
-      {/* Details Modal */}
+      {/* Details & Placement Test Modal */}
       {selectedApp && (
         <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
           <div className="max-w-2xl w-full bg-zinc-900 border border-zinc-800 rounded-2xl p-6 sm:p-8 space-y-5 max-h-[90vh] overflow-y-auto">
@@ -504,6 +579,90 @@ export default function AdminPortalPage() {
                 </dd>
               </div>
             </dl>
+
+            {/* Placement Test Management Section */}
+            <div className="rounded-xl bg-zinc-950 border border-amber-400/30 p-4 space-y-4">
+              <h3 className="text-sm font-bold text-amber-400">
+                Placement Test Materials &amp; Scholar Submissions
+              </h3>
+
+              {/* 1. Assign Question Paper PDF */}
+              <form onSubmit={handleUploadQuestionPdf} className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-semibold text-zinc-300">
+                    Assign Question Paper (PDF):
+                  </label>
+                  {selectedApp.question_pdf_url && (
+                    <a
+                      href={selectedApp.question_pdf_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs text-emerald-400 hover:underline"
+                    >
+                      View Current Question PDF &nearr;
+                    </a>
+                  )}
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    onChange={(e) =>
+                      setQuestionPdfFile(e.target.files?.[0] || null)
+                    }
+                    className="flex-1 text-xs text-zinc-400 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-zinc-800 file:text-amber-400 hover:file:bg-zinc-700 cursor-pointer"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!questionPdfFile || uploadingPdf}
+                    className="rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-zinc-950 font-bold px-4 py-2 text-xs transition cursor-pointer shrink-0"
+                  >
+                    {uploadingPdf ? "Uploading..." : "Upload Question PDF"}
+                  </button>
+                </div>
+              </form>
+
+              {/* 2. Review Submitted Scholar Files */}
+              <div className="border-t border-zinc-800 pt-3 space-y-2">
+                <p className="text-xs font-semibold text-zinc-300">
+                  Submitted Answer Files (*.docx, *.xlsx, *.pptx):
+                </p>
+                {Array.isArray(selectedApp.answer_files) &&
+                selectedApp.answer_files.length > 0 ? (
+                  <ul className="space-y-1.5">
+                    {selectedApp.answer_files.map((fileItem, idx) => (
+                      <li
+                        key={`${fileItem.url}-${idx}`}
+                        className="flex items-center justify-between bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-xs"
+                      >
+                        <span className="text-zinc-200 truncate max-w-[260px]">
+                          {fileItem.name}
+                        </span>
+                        <div className="flex items-center gap-3 shrink-0">
+                          <span className="text-[10px] text-zinc-500">
+                            {new Date(fileItem.uploaded_at).toLocaleString()}
+                          </span>
+                          <a
+                            href={fileItem.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            download
+                            className="rounded bg-amber-400/20 text-amber-300 hover:bg-amber-400 hover:text-zinc-950 px-2.5 py-1 font-semibold transition"
+                          >
+                            Download
+                          </a>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-zinc-500">
+                    No answer files uploaded by this scholar yet.
+                  </p>
+                )}
+              </div>
+            </div>
 
             <div className="flex items-center justify-between border-t border-zinc-800 pt-4">
               <span className="text-xs text-zinc-400">Update Status:</span>
