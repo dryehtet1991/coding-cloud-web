@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import Link from "next/link";
 
 function ContactForm() {
   const searchParams = useSearchParams();
@@ -36,6 +37,7 @@ function ContactForm() {
     const subject = searchParams.get("subject");
     const course = searchParams.get("course");
     const solution = searchParams.get("solution");
+    const queryEmail = searchParams.get("email");
 
     if (subject === "mos-scholarship") {
       setInquiryType("mos-scholarship");
@@ -43,6 +45,15 @@ function ContactForm() {
       setInquiryType(`course:${course}`);
     } else if (solution) {
       setInquiryType(`solution:${solution}`);
+    }
+
+    if (queryEmail) {
+      setEmail(queryEmail.trim().toLowerCase());
+    } else {
+      const savedEmail = localStorage.getItem("cc_scholar_email");
+      if (savedEmail) {
+        setEmail(savedEmail.trim().toLowerCase());
+      }
     }
   }, [searchParams]);
 
@@ -111,6 +122,10 @@ function ContactForm() {
         return;
       }
 
+      if (!isSolution && email.trim()) {
+        localStorage.setItem("cc_scholar_email", email.trim().toLowerCase());
+      }
+
       setSubmitting(false);
       setSubmitted(true);
     } catch {
@@ -122,7 +137,6 @@ function ContactForm() {
   function resetForm() {
     setSubmitted(false);
     setFullName("");
-    setEmail("");
     setPhone("");
     setDob("");
     setNrc("");
@@ -151,11 +165,19 @@ function ContactForm() {
           has received your details and will contact you via phone or email
           shortly.
         </p>
-        <div className="pt-2">
+        <div className="pt-3 flex flex-wrap items-center justify-center gap-3">
+          {!isSolution && (
+            <Link
+              href="/scholar/dashboard"
+              className="px-5 py-2.5 rounded-xl bg-amber-400 text-neutral-950 text-sm font-bold hover:bg-amber-300 transition"
+            >
+              Go to Scholar Dashboard &rarr;
+            </Link>
+          )}
           <button
             type="button"
             onClick={resetForm}
-            className="px-5 py-2.5 rounded-xl bg-amber-400 text-neutral-950 text-sm font-bold hover:bg-amber-300 transition cursor-pointer"
+            className="px-5 py-2.5 rounded-xl border border-neutral-700 text-neutral-200 text-sm font-semibold hover:border-amber-400 transition cursor-pointer"
           >
             Submit Another Application
           </button>
