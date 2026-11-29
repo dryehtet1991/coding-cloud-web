@@ -248,7 +248,7 @@ export default function TrainingPage() {
 
             <div className="flex flex-col sm:flex-row lg:flex-col gap-3 shrink-0">
               <Link
-                href="/contact?subject=mos-scholarship"
+                href="/scholar"
                 className="inline-flex items-center justify-center px-6 py-3.5 rounded-xl bg-amber-400 text-neutral-950 text-sm font-bold hover:bg-amber-300 transition text-center"
               >
                 Apply for Scholarship &rarr;
