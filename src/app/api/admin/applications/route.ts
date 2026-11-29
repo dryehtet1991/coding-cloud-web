@@ -64,11 +64,38 @@ export async function PATCH(request: Request) {
 
     const body = await request.json();
     const id = String(body.id || "").trim();
-    const status = String(body.status || "").trim();
 
-    if (!id || !status) {
+    if (!id) {
       return NextResponse.json(
-        { error: "Application ID and status are required." },
+        { error: "Application ID is required." },
+        { status: 400 }
+      );
+    }
+
+    const updates: Record<string, string> = {};
+    if (body.status !== undefined) {
+      const st = String(body.status).trim();
+      if (!st) {
+        return NextResponse.json(
+          { error: "Status cannot be empty." },
+          { status: 400 }
+        );
+      }
+      updates.status = st;
+    }
+    if (body.exam_fee_info !== undefined) {
+      updates.exam_fee_info = String(body.exam_fee_info).trim();
+    }
+    if (body.exam_fee_status !== undefined) {
+      updates.exam_fee_status = String(body.exam_fee_status).trim();
+    }
+    if (body.online_class_link !== undefined) {
+      updates.online_class_link = String(body.online_class_link).trim();
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return NextResponse.json(
+        { error: "No valid fields provided to update." },
         { status: 400 }
       );
     }
@@ -87,14 +114,14 @@ export async function PATCH(request: Request) {
 
     const { data, error } = await supabase
       .from("applications")
-      .update({ status })
+      .update(updates)
       .eq("id", id)
       .select("*")
       .single();
 
     if (error) {
       return NextResponse.json(
-        { error: `Failed to update status: ${error.message}` },
+        { error: `Failed to update record: ${error.message}` },
         { status: 500 }
       );
     }
@@ -105,7 +132,7 @@ export async function PATCH(request: Request) {
     });
   } catch {
     return NextResponse.json(
-      { error: "Server error while updating status." },
+      { error: "Server error while updating record." },
       { status: 500 }
     );
   }

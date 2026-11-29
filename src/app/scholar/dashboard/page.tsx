@@ -10,6 +10,14 @@ interface AnswerFileItem {
   uploaded_at: string;
 }
 
+interface LessonItem {
+  id: string;
+  lesson_date: string;
+  title: string;
+  description: string | null;
+  pdf_url: string;
+}
+
 interface ScholarApplication {
   id: string;
   inquiry_type: string;
@@ -27,6 +35,11 @@ interface ScholarApplication {
   status: string;
   question_pdf_url?: string | null;
   answer_files?: AnswerFileItem[];
+  exam_fee_info?: string | null;
+  exam_fee_status?: string | null;
+  exam_fee_receipt_url?: string | null;
+  online_class_link?: string | null;
+  microsoft_email?: string | null;
   created_at: string;
 }
 
@@ -54,6 +67,7 @@ export default function ScholarDashboardPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [appData, setAppData] = useState<ScholarApplication | null>(null);
+  const [lessons, setLessons] = useState<LessonItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -64,10 +78,16 @@ export default function ScholarDashboardPage() {
   const [education, setEducation] = useState("");
   const [learningMode, setLearningMode] = useState("");
 
-  // Placement Test Answer Upload States
+  // Step 02 Placement Test Answer Upload
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [uploadingAnswers, setUploadingAnswers] = useState(false);
   const [uploadError, setUploadError] = useState("");
+
+  // Step 03 Exam Fee Receipt & Microsoft Mail States
+  const [microsoftEmailInput, setMicrosoftEmailInput] = useState("");
+  const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const [savingExamPrep, setSavingExamPrep] = useState(false);
+  const [examPrepError, setExamPrepError] = useState("");
 
   useEffect(() => {
     const savedEmail = localStorage.getItem("cc_scholar_email") || "";
@@ -80,16 +100,26 @@ export default function ScholarDashboardPage() {
     const loadRecord = async () => {
       setLoading(true);
       try {
-        const res = await fetch(
-          `/api/scholar/application?email=${encodeURIComponent(savedEmail)}`
-        );
-        const data = await res.json();
-        if (res.ok && data.application) {
+        const [appRes, lessonsRes] = await Promise.all([
+          fetch(
+            `/api/scholar/application?email=${encodeURIComponent(savedEmail)}`
+          ),
+          fetch("/api/scholar/exam-prep"),
+        ]);
+
+        const data = await appRes.json();
+        if (appRes.ok && data.application) {
           setAppData(data.application);
           setPhone(data.application.phone || "");
           setCity(data.application.city || "");
           setEducation(data.application.education || "");
           setLearningMode(data.application.learning_mode || "");
+          setMicrosoftEmailInput(data.application.microsoft_email || "");
+        }
+
+        const lessonsData = await lessonsRes.json();
+        if (lessonsRes.ok && Array.isArray(lessonsData.lessons)) {
+          setLessons(lessonsData.lessons);
         }
       } finally {
         setLoading(false);
@@ -129,19 +159,15 @@ export default function ScholarDashboardPage() {
     }
   };
 
-  const handleAnswerFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setUploadError("");
-    const fileList = Array.from(e.target.files || []);
-    setSelectedFiles(fileList);
-  };
-
   const handleUploadAnswers = async (e: React.FormEvent) => {
     e.preventDefault();
     setUploadError("");
     setFeedback("");
 
     if (selectedFiles.length === 0) {
-      setUploadError("Please select your completed .docx, .xlsx, or .pptx file(s).");
+      setUploadError(
+        "Please select your completed .docx, .xlsx, or .pptx file(s)."
+      );
       return;
     }
 
@@ -174,6 +200,51 @@ export default function ScholarDashboardPage() {
       setUploadError("Network error while uploading files.");
     } finally {
       setUploadingAnswers(false);
+    }
+  };
+
+  const handleSaveExamPrep = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setExamPrepError("");
+    setFeedback("");
+
+    if (!microsoftEmailInput.trim() && !receiptFile) {
+      setExamPrepError(
+        "Please enter your Microsoft Mail Account or select a payment receipt file."
+      );
+      return;
+    }
+
+    setSavingExamPrep(true);
+    try {
+      const formData = new FormData();
+      formData.append("email", email);
+      if (microsoftEmailInput.trim()) {
+        formData.append("microsoftEmail", microsoftEmailInput.trim());
+      }
+      if (receiptFile) {
+        formData.append("receiptFile", receiptFile);
+      }
+
+      const res = await fetch("/api/scholar/exam-prep", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        setExamPrepError(data.error || "Failed to save Exam & Class details.");
+      } else if (data.application) {
+        setAppData(data.application);
+        setReceiptFile(null);
+        setFeedback(
+          "Your Microsoft Account and/or Exam Fee receipt has been submitted successfully."
+        );
+      }
+    } catch {
+      setExamPrepError("Network error while saving details.");
+    } finally {
+      setSavingExamPrep(false);
     }
   };
 
@@ -229,16 +300,13 @@ export default function ScholarDashboardPage() {
               No Application Found Yet
             </h2>
             <p className="text-sm text-zinc-400">
-              No scholarship application is associated with {email} yet. You can
-              start your application below.
+              No scholarship application is associated with {email} yet.
             </p>
             <Link
-              href={`/contact?subject=mos-scholarship&email=${encodeURIComponent(
-                email
-              )}`}
+              href="/scholar"
               className="inline-block rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold px-5 py-2.5 text-sm transition"
             >
-              Apply for Scholarship &rarr;
+              Register for Scholarship &rarr;
             </Link>
           </div>
         ) : (
@@ -286,6 +354,200 @@ export default function ScholarDashboardPage() {
               </div>
             </section>
 
+            {/* STEP 03: Shortlisted / Exam Classroom & Exam Hub */}
+            {activeStep >= 2 && (
+              <section className="rounded-2xl bg-zinc-900 border-2 border-amber-400/60 p-6 space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 pb-4">
+                  <div>
+                    <span className="text-xs font-bold uppercase tracking-widest text-amber-400">
+                      Step 03 &bull; Shortlisted Scholar Hub
+                    </span>
+                    <h3 className="text-lg font-bold text-white mt-0.5">
+                      Exam Registration, Online Class &amp; Daily Lessons
+                    </h3>
+                  </div>
+                  <span
+                    className={`px-3 py-1 rounded-full text-xs font-bold uppercase ${
+                      appData.exam_fee_status === "verified"
+                        ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                        : appData.exam_fee_status === "submitted"
+                        ? "bg-amber-400/20 text-amber-300 border border-amber-400/40"
+                        : "bg-zinc-800 text-zinc-300"
+                    }`}
+                  >
+                    Exam Fee: {appData.exam_fee_status || "Unpaid"}
+                  </span>
+                </div>
+
+                {/* Top Grid: Online Class Link + Exam Fee & Microsoft Account */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {/* Online Class Link Card */}
+                  <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-5 space-y-3">
+                    <h4 className="text-sm font-bold text-amber-400">
+                      Online Class &amp; Live Training Link
+                    </h4>
+                    <p className="text-xs text-zinc-400 leading-relaxed">
+                      Learning Mode:{" "}
+                      <strong className="text-zinc-200">
+                        {appData.learning_mode || "Online"}
+                      </strong>
+                      . Join your live MOS preparation sessions using the link
+                      provided by your instructor below.
+                    </p>
+
+                    {appData.online_class_link ? (
+                      <div className="pt-2 space-y-2">
+                        <a
+                          href={appData.online_class_link}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold px-4 py-2.5 text-xs transition"
+                        >
+                          <span>Join Online Class Room &nearr;</span>
+                        </a>
+                        <p className="text-[11px] text-zinc-500 break-all">
+                          {appData.online_class_link}
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="rounded-lg bg-zinc-900 border border-zinc-800 px-3.5 py-2.5 text-xs text-zinc-400">
+                        Your Online Class link will appear here once scheduled
+                        by the Admissions Team.
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Exam Fee Payment & Microsoft Mail Account Form */}
+                  <form
+                    onSubmit={handleSaveExamPrep}
+                    className="rounded-xl bg-zinc-950 border border-zinc-800 p-5 space-y-4"
+                  >
+                    <h4 className="text-sm font-bold text-amber-400">
+                      Exam Fee &amp; Microsoft Account Setup
+                    </h4>
+
+                    {appData.exam_fee_info && (
+                      <div className="rounded-lg bg-amber-400/10 border border-amber-400/30 p-3 text-xs text-amber-200 whitespace-pre-line">
+                        {appData.exam_fee_info}
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                        Microsoft Account Email (for Certiport MOS Exam) *
+                      </label>
+                      <input
+                        type="email"
+                        value={microsoftEmailInput}
+                        onChange={(e) => setMicrosoftEmailInput(e.target.value)}
+                        placeholder="e.g., yourname@outlook.com or @hotmail.com"
+                        className="w-full rounded-lg bg-zinc-900 border border-zinc-700 focus:border-amber-400 focus:outline-none px-3 py-2 text-xs text-white"
+                      />
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-xs font-semibold text-zinc-300">
+                          Upload Exam Fee Receipt (Screenshot / PDF)
+                        </label>
+                        {appData.exam_fee_receipt_url && (
+                          <a
+                            href={appData.exam_fee_receipt_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[11px] text-emerald-400 hover:underline"
+                          >
+                            View Uploaded Receipt &nearr;
+                          </a>
+                        )}
+                      </div>
+                      <input
+                        type="file"
+                        accept="image/*,.pdf"
+                        onChange={(e) =>
+                          setReceiptFile(e.target.files?.[0] || null)
+                        }
+                        className="block w-full text-xs text-zinc-400 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-zinc-800 file:text-amber-400 hover:file:bg-zinc-700 cursor-pointer"
+                      />
+                    </div>
+
+                    {examPrepError && (
+                      <p className="text-xs text-red-400">{examPrepError}</p>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={savingExamPrep}
+                      className="rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-zinc-950 font-bold px-4 py-2 text-xs transition cursor-pointer"
+                    >
+                      {savingExamPrep
+                        ? "Saving..."
+                        : "Save Microsoft Mail & Receipt \u2192"}
+                    </button>
+                  </form>
+                </div>
+
+                {/* Daily Classroom Lesson PDFs (Sorted by Date) */}
+                <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-5 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h4 className="text-sm font-bold text-amber-400">
+                        Class Materials &amp; Daily Lesson PDFs
+                      </h4>
+                      <p className="text-xs text-zinc-400 mt-0.5">
+                        Download lecture notes and practice PDFs organized by
+                        class date.
+                      </p>
+                    </div>
+                    <span className="text-xs text-zinc-500">
+                      {lessons.length} Lesson(s)
+                    </span>
+                  </div>
+
+                  {lessons.length === 0 ? (
+                    <p className="text-xs text-zinc-500 py-3">
+                      No lesson PDFs have been posted yet. Check back soon!
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-zinc-800/80 border border-zinc-800 rounded-xl overflow-hidden">
+                      {lessons.map((lesson) => (
+                        <div
+                          key={lesson.id}
+                          className="p-4 bg-zinc-900/60 hover:bg-zinc-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition"
+                        >
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2">
+                              <span className="px-2.5 py-0.5 rounded bg-amber-400/15 border border-amber-400/30 text-amber-300 font-mono text-[11px] font-semibold">
+                                {lesson.lesson_date}
+                              </span>
+                              <h5 className="text-sm font-bold text-white">
+                                {lesson.title}
+                              </h5>
+                            </div>
+                            {lesson.description && (
+                              <p className="text-xs text-zinc-400">
+                                {lesson.description}
+                              </p>
+                            )}
+                          </div>
+
+                          <a
+                            href={lesson.pdf_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            download
+                            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold px-3.5 py-2 text-xs transition shrink-0"
+                          >
+                            <span>&#11015; Download PDF</span>
+                          </a>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
+
             {/* 2 & 3. Announcements (with Placement Test Download & Upload) + Exam / Interview Info */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <section className="rounded-2xl bg-zinc-900 border border-zinc-800 p-6 space-y-4">
@@ -294,11 +556,11 @@ export default function ScholarDashboardPage() {
                 </h3>
                 <p className="text-sm text-zinc-300 leading-relaxed">
                   {activeStep >= 1
-                    ? "Your application is currently under review. Please download your assigned Placement Test question paper below and upload your completed Office files."
+                    ? "Please download your assigned Placement Test question paper below and upload your completed Office files."
                     : "Your application has been received and is currently in the review queue. We will notify you via email or phone (Viber) regarding next steps."}
                 </p>
 
-                {/* Placement Test Box shown in Step 02 (Under Review) or when Question PDF is assigned */}
+                {/* Placement Test Box shown in Step 02+ */}
                 {(activeStep >= 1 || appData.question_pdf_url) && (
                   <div className="rounded-xl bg-zinc-950 border border-amber-400/40 p-4 space-y-4">
                     <div>
@@ -314,7 +576,9 @@ export default function ScholarDashboardPage() {
                           className="mt-2.5 inline-flex items-center gap-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold px-4 py-2.5 text-xs transition"
                         >
                           <span>&#11015;</span>
-                          <span>Download Questions for Placement Test (PDF)</span>
+                          <span>
+                            Download Questions for Placement Test (PDF)
+                          </span>
                         </a>
                       ) : (
                         <p className="text-xs text-zinc-400 mt-1.5">
@@ -340,7 +604,10 @@ export default function ScholarDashboardPage() {
                         type="file"
                         multiple
                         accept=".docx,.xlsx,.pptx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation"
-                        onChange={handleAnswerFileSelect}
+                        onChange={(e) => {
+                          setUploadError("");
+                          setSelectedFiles(Array.from(e.target.files || []));
+                        }}
                         className="block w-full text-xs text-zinc-400 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-zinc-800 file:text-amber-400 hover:file:bg-zinc-700 file:cursor-pointer cursor-pointer"
                       />
 
@@ -380,7 +647,9 @@ export default function ScholarDashboardPage() {
                                 {item.name}
                               </a>
                               <span className="text-[10px] text-zinc-500">
-                                {new Date(item.uploaded_at).toLocaleDateString()}
+                                {new Date(
+                                  item.uploaded_at
+                                ).toLocaleDateString()}
                               </span>
                             </li>
                           ))}

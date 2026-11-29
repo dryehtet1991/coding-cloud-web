@@ -9,6 +9,14 @@ interface AnswerFileItem {
   uploaded_at: string;
 }
 
+interface LessonItem {
+  id: string;
+  lesson_date: string;
+  title: string;
+  description: string | null;
+  pdf_url: string;
+}
+
 interface ApplicationItem {
   id: string;
   inquiry_type: string;
@@ -28,6 +36,11 @@ interface ApplicationItem {
   status: string;
   question_pdf_url?: string | null;
   answer_files?: AnswerFileItem[];
+  exam_fee_info?: string | null;
+  exam_fee_status?: string | null;
+  exam_fee_receipt_url?: string | null;
+  online_class_link?: string | null;
+  microsoft_email?: string | null;
   created_at: string;
 }
 
@@ -45,6 +58,7 @@ export default function AdminPortalPage() {
   const [authenticated, setAuthenticated] = useState(false);
 
   const [applications, setApplications] = useState<ApplicationItem[]>([]);
+  const [lessons, setLessons] = useState<LessonItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [toastMsg, setToastMsg] = useState("");
@@ -58,24 +72,41 @@ export default function AdminPortalPage() {
   const [questionPdfFile, setQuestionPdfFile] = useState<File | null>(null);
   const [uploadingPdf, setUploadingPdf] = useState(false);
 
-  const fetchApplications = async (pwd: string) => {
+  // Step 03 Individual Exam & Class fields in Modal
+  const [classLinkInput, setClassLinkInput] = useState("");
+  const [examFeeInfoInput, setExamFeeInfoInput] = useState("");
+  const [examFeeStatusInput, setExamFeeStatusInput] = useState("unpaid");
+  const [savingStep03, setSavingStep03] = useState(false);
+
+  // Daily Lessons Upload states
+  const [lessonDate, setLessonDate] = useState("");
+  const [lessonTitle, setLessonTitle] = useState("");
+  const [lessonDesc, setLessonDesc] = useState("");
+  const [lessonPdfFile, setLessonPdfFile] = useState<File | null>(null);
+  const [uploadingLesson, setUploadingLesson] = useState(false);
+
+  const fetchAllAdminData = async (pwd: string) => {
     setLoading(true);
     setErrorMsg("");
     try {
-      const res = await fetch("/api/admin/applications", {
-        headers: { "x-admin-password": pwd },
-      });
+      const [appsRes, lessonsRes] = await Promise.all([
+        fetch("/api/admin/applications", {
+          headers: { "x-admin-password": pwd },
+        }),
+        fetch("/api/admin/lessons", {
+          headers: { "x-admin-password": pwd },
+        }),
+      ]);
 
-      if (res.status === 404) {
+      if (appsRes.status === 404) {
         setAuthenticated(false);
         sessionStorage.removeItem("cc_admin_pwd");
         setErrorMsg("Admin API route (/api/admin/applications) not found.");
         return false;
       }
 
-      const data = await res.json();
-
-      if (!res.ok) {
+      const data = await appsRes.json();
+      if (!appsRes.ok) {
         setAuthenticated(false);
         sessionStorage.removeItem("cc_admin_pwd");
         setErrorMsg(data.error || "Invalid admin password.");
@@ -83,12 +114,17 @@ export default function AdminPortalPage() {
       }
 
       setApplications(data.applications || []);
+      if (lessonsRes.ok) {
+        const lData = await lessonsRes.json();
+        setLessons(lData.lessons || []);
+      }
+
       setAuthenticated(true);
       setAdminPassword(pwd);
       sessionStorage.setItem("cc_admin_pwd", pwd);
       return true;
     } catch {
-      setErrorMsg("Network error while loading applications.");
+      setErrorMsg("Network error while loading admin dashboard.");
       return false;
     } finally {
       setLoading(false);
@@ -98,14 +134,25 @@ export default function AdminPortalPage() {
   useEffect(() => {
     const saved = sessionStorage.getItem("cc_admin_pwd");
     if (saved) {
-      fetchApplications(saved);
+      fetchAllAdminData(saved);
     }
   }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!passwordInput.trim()) return;
-    await fetchApplications(passwordInput.trim());
+    await fetchAllAdminData(passwordInput.trim());
+  };
+
+  const openScholarModal = (app: ApplicationItem) => {
+    setSelectedApp(app);
+    setQuestionPdfFile(null);
+    setClassLinkInput(app.online_class_link || "");
+    setExamFeeInfoInput(
+      app.exam_fee_info ||
+        "MOS Exam Fee: Please transfer via KBZPay / WavePay (09xxxxxxxxx) and upload your receipt screenshot."
+    );
+    setExamFeeStatusInput(app.exam_fee_status || "unpaid");
   };
 
   const handleStatusChange = async (id: string, newStatus: string) => {
@@ -137,6 +184,46 @@ export default function AdminPortalPage() {
       }
     } finally {
       setUpdatingId(null);
+    }
+  };
+
+  const handleSaveStep03Details = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedApp) return;
+    setSavingStep03(true);
+    setToastMsg("");
+
+    try {
+      const res = await fetch("/api/admin/applications", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-password": adminPassword,
+        },
+        body: JSON.stringify({
+          id: selectedApp.id,
+          online_class_link: classLinkInput,
+          exam_fee_info: examFeeInfoInput,
+          exam_fee_status: examFeeStatusInput,
+        }),
+      });
+      const data = await res.json();
+
+      if (res.ok && data.application) {
+        setApplications((prev) =>
+          prev.map((item) =>
+            item.id === selectedApp.id ? data.application : item
+          )
+        );
+        setSelectedApp(data.application);
+        setToastMsg(
+          `Saved Online Class & Exam Fee settings for ${data.application.full_name}.`
+        );
+      } else {
+        setErrorMsg(data.error || "Failed to save Exam & Class details.");
+      }
+    } finally {
+      setSavingStep03(false);
     }
   };
 
@@ -178,6 +265,53 @@ export default function AdminPortalPage() {
       }
     } finally {
       setUploadingPdf(false);
+    }
+  };
+
+  const handleAddLesson = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!lessonDate || !lessonTitle.trim() || !lessonPdfFile) return;
+
+    setUploadingLesson(true);
+    setToastMsg("");
+    setErrorMsg("");
+
+    try {
+      const formData = new FormData();
+      formData.append("lessonDate", lessonDate);
+      formData.append("title", lessonTitle.trim());
+      formData.append("description", lessonDesc.trim());
+      formData.append("lessonPdf", lessonPdfFile);
+
+      const res = await fetch("/api/admin/lessons", {
+        method: "POST",
+        headers: { "x-admin-password": adminPassword },
+        body: formData,
+      });
+      const data = await res.json();
+
+      if (res.ok && data.lesson) {
+        setLessons((prev) => [data.lesson, ...prev]);
+        setLessonTitle("");
+        setLessonDesc("");
+        setLessonPdfFile(null);
+        setToastMsg(`Published Lesson PDF: "${data.lesson.title}"`);
+      } else {
+        setErrorMsg(data.error || "Failed to upload lesson PDF.");
+      }
+    } finally {
+      setUploadingLesson(false);
+    }
+  };
+
+  const handleDeleteLesson = async (id: string) => {
+    const res = await fetch(`/api/admin/lessons?id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: { "x-admin-password": adminPassword },
+    });
+    if (res.ok) {
+      setLessons((prev) => prev.filter((item) => item.id !== id));
+      setToastMsg("Removed lesson PDF.");
     }
   };
 
@@ -284,14 +418,14 @@ export default function AdminPortalPage() {
               Coding Cloud Admin
             </span>
             <h1 className="text-xl font-bold text-white">
-              Applications &amp; Scholar Management
+              Applications, Classroom &amp; Scholar Management
             </h1>
           </div>
 
           <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={() => fetchApplications(adminPassword)}
+              onClick={() => fetchAllAdminData(adminPassword)}
               className="rounded-lg bg-zinc-800 hover:bg-zinc-700 px-3 py-1.5 text-xs font-semibold text-amber-400 transition cursor-pointer"
             >
               Refresh
@@ -307,7 +441,7 @@ export default function AdminPortalPage() {
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 py-8 space-y-6">
+      <main className="max-w-7xl mx-auto px-4 py-8 space-y-8">
         {toastMsg && (
           <div className="rounded-xl bg-amber-400/10 border border-amber-400/40 px-4 py-3 text-sm text-amber-200">
             {toastMsg}
@@ -390,9 +524,9 @@ export default function AdminPortalPage() {
                 <th className="px-4 py-3.5">Applicant</th>
                 <th className="px-4 py-3.5">Program</th>
                 <th className="px-4 py-3.5">Contact</th>
-                <th className="px-4 py-3.5">Placement Test</th>
+                <th className="px-4 py-3.5">Exam &amp; Fee</th>
                 <th className="px-4 py-3.5">Status</th>
-                <th className="px-4 py-3.5 text-right">Details</th>
+                <th className="px-4 py-3.5 text-right">Manage</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-800/80">
@@ -450,16 +584,13 @@ export default function AdminPortalPage() {
 
                       <td className="px-4 py-3.5 text-xs">
                         <div className="text-zinc-300">
-                          {app.question_pdf_url ? (
-                            <span className="text-emerald-400">
-                              PDF Assigned
-                            </span>
-                          ) : (
-                            <span className="text-zinc-500">No PDF yet</span>
-                          )}
+                          Test Answers: {ansCount} file(s)
                         </div>
                         <div className="text-zinc-400 mt-0.5">
-                          Answers: {ansCount} file(s)
+                          Fee:{" "}
+                          <span className="uppercase font-semibold text-amber-400">
+                            {app.exam_fee_status || "unpaid"}
+                          </span>
                         </div>
                       </td>
 
@@ -483,13 +614,10 @@ export default function AdminPortalPage() {
                       <td className="px-4 py-3.5 text-right">
                         <button
                           type="button"
-                          onClick={() => {
-                            setSelectedApp(app);
-                            setQuestionPdfFile(null);
-                          }}
+                          onClick={() => openScholarModal(app)}
                           className="rounded-lg bg-zinc-800 hover:bg-zinc-700 px-3 py-1.5 text-xs font-semibold text-zinc-200 transition cursor-pointer"
                         >
-                          View / Test
+                          Manage &rarr;
                         </button>
                       </td>
                     </tr>
@@ -499,12 +627,138 @@ export default function AdminPortalPage() {
             </tbody>
           </table>
         </div>
+
+        {/* Daily Classroom Lesson PDFs Manager (For Step 03 Scholars) */}
+        <section className="rounded-2xl bg-zinc-900 border border-zinc-800 p-6 space-y-5">
+          <div>
+            <span className="text-xs uppercase tracking-widest text-amber-400 font-semibold">
+              Step 03 Classroom Materials
+            </span>
+            <h2 className="text-lg font-bold text-white mt-0.5">
+              Upload Daily Lesson PDFs (By Date)
+            </h2>
+            <p className="text-xs text-zinc-400 mt-0.5">
+              Lessons uploaded here appear in chronological order inside the
+              Shortlisted / Exam Scholar Dashboard.
+            </p>
+          </div>
+
+          <form
+            onSubmit={handleAddLesson}
+            className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end bg-zinc-950 border border-zinc-800 rounded-xl p-4"
+          >
+            <div className="md:col-span-2">
+              <label className="block text-xs text-zinc-400 mb-1">
+                Class Date *
+              </label>
+              <input
+                type="date"
+                required
+                value={lessonDate}
+                onChange={(e) => setLessonDate(e.target.value)}
+                className="w-full rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2 text-xs text-white"
+              />
+            </div>
+
+            <div className="md:col-span-3">
+              <label className="block text-xs text-zinc-400 mb-1">
+                Lesson Title *
+              </label>
+              <input
+                type="text"
+                required
+                value={lessonTitle}
+                onChange={(e) => setLessonTitle(e.target.value)}
+                placeholder="e.g., Day 01 - Word Formatting"
+                className="w-full rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2 text-xs text-white"
+              />
+            </div>
+
+            <div className="md:col-span-3">
+              <label className="block text-xs text-zinc-400 mb-1">
+                Short Note (Optional)
+              </label>
+              <input
+                type="text"
+                value={lessonDesc}
+                onChange={(e) => setLessonDesc(e.target.value)}
+                placeholder="Topics covered & homework"
+                className="w-full rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2 text-xs text-white"
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="block text-xs text-zinc-400 mb-1">
+                Lesson PDF *
+              </label>
+              <input
+                type="file"
+                required
+                accept="application/pdf,.pdf"
+                onChange={(e) =>
+                  setLessonPdfFile(e.target.files?.[0] || null)
+                }
+                className="block w-full text-xs text-zinc-400 file:mr-2 file:py-1.5 file:px-2.5 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-zinc-800 file:text-amber-400 cursor-pointer"
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <button
+                type="submit"
+                disabled={uploadingLesson}
+                className="w-full rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-zinc-950 font-bold py-2 px-3 text-xs transition cursor-pointer"
+              >
+                {uploadingLesson ? "Uploading..." : "+ Post Lesson PDF"}
+              </button>
+            </div>
+          </form>
+
+          {lessons.length > 0 && (
+            <div className="divide-y divide-zinc-800 border border-zinc-800 rounded-xl overflow-hidden">
+              {lessons.map((lesson) => (
+                <div
+                  key={lesson.id}
+                  className="px-4 py-3 bg-zinc-950/60 flex flex-wrap items-center justify-between gap-3 text-xs"
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="px-2.5 py-0.5 rounded bg-amber-400/15 text-amber-300 font-mono font-semibold">
+                      {lesson.lesson_date}
+                    </span>
+                    <span className="font-bold text-white">{lesson.title}</span>
+                    {lesson.description && (
+                      <span className="text-zinc-400 hidden sm:inline">
+                        — {lesson.description}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <a
+                      href={lesson.pdf_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-amber-400 hover:underline"
+                    >
+                      Open PDF &nearr;
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteLesson(lesson.id)}
+                      className="text-red-400 hover:underline cursor-pointer"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       </main>
 
-      {/* Details & Placement Test Modal */}
+      {/* Details, Placement Test & Step 03 Exam/Class Modal */}
       {selectedApp && (
         <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-          <div className="max-w-2xl w-full bg-zinc-900 border border-zinc-800 rounded-2xl p-6 sm:p-8 space-y-5 max-h-[90vh] overflow-y-auto">
+          <div className="max-w-3xl w-full bg-zinc-900 border border-zinc-800 rounded-2xl p-6 sm:p-8 space-y-5 max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-4">
               <div className="flex items-center gap-4">
                 {selectedApp.photo_url && (
@@ -522,8 +776,7 @@ export default function AdminPortalPage() {
                     {selectedApp.full_name}
                   </h2>
                   <p className="text-xs text-zinc-400 mt-1">
-                    Submitted:{" "}
-                    {new Date(selectedApp.created_at).toLocaleString()}
+                    {selectedApp.email} &bull; {selectedApp.phone}
                   </p>
                 </div>
               </div>
@@ -537,56 +790,94 @@ export default function AdminPortalPage() {
               </button>
             </div>
 
-            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm border-t border-zinc-800 pt-4">
-              <div>
-                <dt className="text-xs text-zinc-500">Email</dt>
-                <dd className="text-zinc-200">{selectedApp.email}</dd>
+            {/* Step 03: Online Class Link, Exam Fee & Microsoft Account */}
+            <form
+              onSubmit={handleSaveStep03Details}
+              className="rounded-xl bg-zinc-950 border border-amber-400/40 p-4 space-y-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-amber-400">
+                  Step 03: Online Class, Exam Fee &amp; Microsoft Account
+                </h3>
+                <span className="text-xs text-zinc-400">
+                  Scholar Microsoft Mail:{" "}
+                  <strong className="text-emerald-400">
+                    {selectedApp.microsoft_email || "Not submitted yet"}
+                  </strong>
+                </span>
               </div>
-              <div>
-                <dt className="text-xs text-zinc-500">Phone</dt>
-                <dd className="text-zinc-200">{selectedApp.phone}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-zinc-500">Gender / DOB</dt>
-                <dd className="text-zinc-200">
-                  {selectedApp.gender || "N/A"} &bull;{" "}
-                  {selectedApp.dob || "N/A"}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-zinc-500">NRC / ID</dt>
-                <dd className="text-zinc-200">{selectedApp.nrc || "N/A"}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-zinc-500">Education</dt>
-                <dd className="text-zinc-200">
-                  {selectedApp.education || "N/A"}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-zinc-500">City / Learning Mode</dt>
-                <dd className="text-zinc-200">
-                  {selectedApp.city || "N/A"} &bull;{" "}
-                  {selectedApp.learning_mode || "N/A"}
-                </dd>
-              </div>
-              <div className="sm:col-span-2">
-                <dt className="text-xs text-zinc-500">
-                  Statement / Requirements
-                </dt>
-                <dd className="text-zinc-200 mt-1 whitespace-pre-line bg-zinc-950 rounded-xl p-3.5 border border-zinc-800">
-                  {selectedApp.message}
-                </dd>
-              </div>
-            </dl>
 
-            {/* Placement Test Management Section */}
-            <div className="rounded-xl bg-zinc-950 border border-amber-400/30 p-4 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                    Online Class Link (Zoom / Google Meet)
+                  </label>
+                  <input
+                    type="url"
+                    value={classLinkInput}
+                    onChange={(e) => setClassLinkInput(e.target.value)}
+                    placeholder="https://meet.google.com/xxx-xxxx-xxx"
+                    className="w-full rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2 text-xs text-white"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-semibold text-zinc-300">
+                      Exam Fee Status
+                    </label>
+                    {selectedApp.exam_fee_receipt_url && (
+                      <a
+                        href={selectedApp.exam_fee_receipt_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs text-emerald-400 hover:underline font-semibold"
+                      >
+                        View Receipt &nearr;
+                      </a>
+                    )}
+                  </div>
+                  <select
+                    value={examFeeStatusInput}
+                    onChange={(e) => setExamFeeStatusInput(e.target.value)}
+                    className="w-full rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2 text-xs text-amber-400 font-semibold"
+                  >
+                    <option value="unpaid">Unpaid</option>
+                    <option value="submitted">Receipt Submitted</option>
+                    <option value="verified">Paid / Verified</option>
+                  </select>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                    Exam Fee Payment Instructions (Shown to Scholar)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={examFeeInfoInput}
+                    onChange={(e) => setExamFeeInfoInput(e.target.value)}
+                    className="w-full rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2 text-xs text-white"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={savingStep03}
+                className="rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold px-4 py-2 text-xs transition cursor-pointer"
+              >
+                {savingStep03
+                  ? "Saving..."
+                  : "Save Class Link & Exam Fee Settings"}
+              </button>
+            </form>
+
+            {/* Step 02 Placement Test Management Section */}
+            <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-4 space-y-4">
               <h3 className="text-sm font-bold text-amber-400">
-                Placement Test Materials &amp; Scholar Submissions
+                Step 02: Placement Test Question &amp; Answer Files
               </h3>
 
-              {/* 1. Assign Question Paper PDF */}
               <form onSubmit={handleUploadQuestionPdf} className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="text-xs font-semibold text-zinc-300">
@@ -616,14 +907,13 @@ export default function AdminPortalPage() {
                   <button
                     type="submit"
                     disabled={!questionPdfFile || uploadingPdf}
-                    className="rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-zinc-950 font-bold px-4 py-2 text-xs transition cursor-pointer shrink-0"
+                    className="rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-amber-400 font-bold px-4 py-2 text-xs transition cursor-pointer shrink-0"
                   >
                     {uploadingPdf ? "Uploading..." : "Upload Question PDF"}
                   </button>
                 </div>
               </form>
 
-              {/* 2. Review Submitted Scholar Files */}
               <div className="border-t border-zinc-800 pt-3 space-y-2">
                 <p className="text-xs font-semibold text-zinc-300">
                   Submitted Answer Files (*.docx, *.xlsx, *.pptx):
@@ -639,20 +929,15 @@ export default function AdminPortalPage() {
                         <span className="text-zinc-200 truncate max-w-[260px]">
                           {fileItem.name}
                         </span>
-                        <div className="flex items-center gap-3 shrink-0">
-                          <span className="text-[10px] text-zinc-500">
-                            {new Date(fileItem.uploaded_at).toLocaleString()}
-                          </span>
-                          <a
-                            href={fileItem.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            download
-                            className="rounded bg-amber-400/20 text-amber-300 hover:bg-amber-400 hover:text-zinc-950 px-2.5 py-1 font-semibold transition"
-                          >
-                            Download
-                          </a>
-                        </div>
+                        <a
+                          href={fileItem.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          download
+                          className="rounded bg-amber-400/20 text-amber-300 hover:bg-amber-400 hover:text-zinc-950 px-2.5 py-1 font-semibold transition"
+                        >
+                          Download
+                        </a>
                       </li>
                     ))}
                   </ul>
@@ -665,7 +950,7 @@ export default function AdminPortalPage() {
             </div>
 
             <div className="flex items-center justify-between border-t border-zinc-800 pt-4">
-              <span className="text-xs text-zinc-400">Update Status:</span>
+              <span className="text-xs text-zinc-400">Application Status:</span>
               <select
                 value={selectedApp.status || "new"}
                 disabled={updatingId === selectedApp.id}
