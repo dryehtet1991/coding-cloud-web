@@ -94,6 +94,9 @@ export default function ScholarDashboardPage() {
   const [savingExamPrep, setSavingExamPrep] = useState(false);
   const [examPrepError, setExamPrepError] = useState("");
 
+  // WebP Converted Exam Fee Receipt Screenshot URL
+  const [webpReceiptUrl, setWebpReceiptUrl] = useState<string | null>(null);
+
   useEffect(() => {
     const savedEmail = localStorage.getItem("cc_scholar_email") || "";
     if (!savedEmail) {
@@ -133,6 +136,48 @@ export default function ScholarDashboardPage() {
 
     loadRecord();
   }, [router]);
+
+  // Convert Exam Fee Receipt Screenshot to WebP when Exam Fee is Verified
+  useEffect(() => {
+    const receiptUrl = appData?.exam_fee_receipt_url;
+    const isVerified =
+      (appData?.exam_fee_status || "").toLowerCase() === "verified";
+
+    if (!receiptUrl || !isVerified || receiptUrl.toLowerCase().endsWith(".pdf")) {
+      setWebpReceiptUrl(null);
+      return;
+    }
+
+    let cancelled = false;
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      if (cancelled) return;
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = img.naturalWidth || img.width;
+        canvas.height = img.naturalHeight || img.height;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.drawImage(img, 0, 0);
+          const webpDataUrl = canvas.toDataURL("image/webp", 0.92);
+          setWebpReceiptUrl(webpDataUrl);
+        } else {
+          setWebpReceiptUrl(receiptUrl);
+        }
+      } catch {
+        setWebpReceiptUrl(receiptUrl);
+      }
+    };
+    img.onerror = () => {
+      if (!cancelled) setWebpReceiptUrl(receiptUrl);
+    };
+    img.src = receiptUrl;
+
+    return () => {
+      cancelled = true;
+    };
+  }, [appData?.exam_fee_receipt_url, appData?.exam_fee_status]);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -253,6 +298,27 @@ export default function ScholarDashboardPage() {
     }
   };
 
+  const handleDownloadWebpReceipt = () => {
+    const receiptUrl = appData?.exam_fee_receipt_url;
+    if (!receiptUrl || !appData) return;
+
+    const isPdf = receiptUrl.toLowerCase().endsWith(".pdf");
+    const targetUrl = isPdf ? receiptUrl : webpReceiptUrl || receiptUrl;
+    const ext = isPdf ? "pdf" : "webp";
+
+    const safeFileName = `${appData.full_name
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]+/g, "_")}_exam_fee_receipt.${ext}`;
+
+    const link = document.createElement("a");
+    link.href = targetUrl;
+    link.download = safeFileName;
+    if (isPdf) link.target = "_blank";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   const handleLogout = () => {
     localStorage.removeItem("cc_scholar_email");
     router.push("/scholar");
@@ -262,6 +328,11 @@ export default function ScholarDashboardPage() {
   const answerFiles = Array.isArray(appData?.answer_files)
     ? appData.answer_files
     : [];
+  const isExamFeeVerified =
+    (appData?.exam_fee_status || "").toLowerCase() === "verified";
+  const isReceiptPdf = (appData?.exam_fee_receipt_url || "")
+    .toLowerCase()
+    .endsWith(".pdf");
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100">
@@ -444,7 +515,7 @@ export default function ScholarDashboardPage() {
                   </div>
                   <span
                     className={`px-3 py-1 rounded-full text-xs font-bold uppercase ${
-                      appData.exam_fee_status === "verified"
+                      isExamFeeVerified
                         ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
                         : appData.exam_fee_status === "submitted"
                         ? "bg-amber-400/20 text-amber-300 border border-amber-400/40"
@@ -455,45 +526,90 @@ export default function ScholarDashboardPage() {
                   </span>
                 </div>
 
-                {/* Top Grid: Online Class Link + Exam Fee & Microsoft Account */}
+                {/* Top Grid: Online Class Link (+ Verified Receipt Screenshot WebP) + Exam Fee & Microsoft Account */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {/* Online Class Link Card */}
-                  <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-5 space-y-3">
-                    <h4 className="text-sm font-bold text-amber-400">
-                      Online Class &amp; Live Training Link
-                    </h4>
-                    <p className="text-xs text-zinc-400 leading-relaxed">
-                      Learning Mode:{" "}
-                      <strong className="text-zinc-200">
-                        {appData.learning_mode || "Online"}
-                      </strong>
-                      . Join your live MOS preparation sessions using the link
-                      provided by your instructor below.
-                    </p>
+                  {/* Left Card: Online Class Link + Verified Exam Fee Receipt (.webp) */}
+                  <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-5 flex flex-col justify-between space-y-5">
+                    <div className="space-y-3">
+                      <h4 className="text-sm font-bold text-amber-400">
+                        Online Class &amp; Live Training Link
+                      </h4>
+                      <p className="text-xs text-zinc-400 leading-relaxed">
+                        Learning Mode:{" "}
+                        <strong className="text-zinc-200">
+                          {appData.learning_mode || "Online"}
+                        </strong>
+                        . Join your live MOS preparation sessions using the link
+                        provided by your instructor below.
+                      </p>
 
-                    {appData.online_class_link ? (
-                      <div className="pt-2 space-y-2">
-                        <a
-                          href={appData.online_class_link}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold px-4 py-2.5 text-xs transition"
-                        >
-                          <span>Join Online Class Room &nearr;</span>
-                        </a>
-                        <p className="text-[11px] text-zinc-500 break-all">
-                          {appData.online_class_link}
-                        </p>
-                      </div>
-                    ) : (
-                      <div className="rounded-lg bg-zinc-900 border border-zinc-800 px-3.5 py-2.5 text-xs text-zinc-400">
-                        Your Online Class link will appear here once scheduled
-                        by the Admissions Team.
+                      {appData.online_class_link ? (
+                        <div className="pt-1 space-y-2">
+                          <a
+                            href={appData.online_class_link}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold px-4 py-2.5 text-xs transition"
+                          >
+                            <span>Join Online Class Room &#8599;</span>
+                          </a>
+                          <p className="text-[11px] text-zinc-500 break-all">
+                            {appData.online_class_link}
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="rounded-lg bg-zinc-900 border border-zinc-800 px-3.5 py-2.5 text-xs text-zinc-400">
+                          Your Online Class link will appear here once
+                          scheduled by the Admissions Team.
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Verified Exam Fee Payment Receipt (.webp) + Download Button */}
+                    {isExamFeeVerified && appData.exam_fee_receipt_url && (
+                      <div className="border-t border-zinc-800 pt-4 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-emerald-400">
+                            Verified Exam Fee Receipt
+                          </span>
+                          <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                            {isReceiptPdf ? "PDF Verified" : "WEBP Verified"}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-col items-start gap-3">
+                          {!isReceiptPdf ? (
+                            <img
+                              src={
+                                webpReceiptUrl || appData.exam_fee_receipt_url
+                              }
+                              alt="Verified Exam Fee Receipt"
+                              className="w-full max-h-56 rounded-xl object-contain border border-emerald-400/40 bg-zinc-900 p-1.5"
+                            />
+                          ) : (
+                            <div className="w-full rounded-xl border border-emerald-400/40 bg-zinc-900 px-3.5 py-3 text-xs text-zinc-300">
+                              Exam Fee Payment Receipt (PDF Document)
+                            </div>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={handleDownloadWebpReceipt}
+                            className="inline-flex items-center gap-2 rounded-lg bg-emerald-500/20 border border-emerald-400/50 hover:bg-emerald-400 hover:text-zinc-950 text-emerald-300 font-semibold px-3.5 py-2 text-xs transition cursor-pointer"
+                          >
+                            <span>&#11015;</span>
+                            <span>
+                              {isReceiptPdf
+                                ? "Download Receipt (.pdf)"
+                                : "Download Receipt (.webp)"}
+                            </span>
+                          </button>
+                        </div>
                       </div>
                     )}
                   </div>
 
-                  {/* Exam Fee Payment & Microsoft Mail Account Form */}
+                  {/* Right Card: Exam Fee Payment & Microsoft Mail Account Form */}
                   <form
                     onSubmit={handleSaveExamPrep}
                     className="rounded-xl bg-zinc-950 border border-zinc-800 p-5 space-y-4"
@@ -533,7 +649,7 @@ export default function ScholarDashboardPage() {
                             rel="noopener noreferrer"
                             className="text-[11px] text-emerald-400 hover:underline"
                           >
-                            View Uploaded Receipt &nearr;
+                            View Uploaded Receipt &#8599;
                           </a>
                         )}
                       </div>
