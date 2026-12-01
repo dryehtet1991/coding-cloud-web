@@ -73,6 +73,7 @@ export async function PATCH(request: Request) {
     }
 
     const updates: Record<string, string> = {};
+
     if (body.status !== undefined) {
       const st = String(body.status).trim();
       if (!st) {
@@ -83,6 +84,8 @@ export async function PATCH(request: Request) {
       }
       updates.status = st;
     }
+
+    // Step 03 fields
     if (body.exam_fee_info !== undefined) {
       updates.exam_fee_info = String(body.exam_fee_info).trim();
     }
@@ -91,6 +94,23 @@ export async function PATCH(request: Request) {
     }
     if (body.online_class_link !== undefined) {
       updates.online_class_link = String(body.online_class_link).trim();
+    }
+
+    // Step 04 fields
+    if (body.award_message !== undefined) {
+      updates.award_message = String(body.award_message).trim();
+    }
+    if (body.voucher_status !== undefined) {
+      updates.voucher_status = String(body.voucher_status).trim();
+    }
+    if (body.voucher_instructions !== undefined) {
+      updates.voucher_instructions = String(body.voucher_instructions).trim();
+    }
+    if (body.exam_schedule_details !== undefined) {
+      updates.exam_schedule_details = String(body.exam_schedule_details).trim();
+    }
+    if (body.post_exam_steps !== undefined) {
+      updates.post_exam_steps = String(body.post_exam_steps).trim();
     }
 
     if (Object.keys(updates).length === 0) {

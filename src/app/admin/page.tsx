@@ -41,6 +41,11 @@ interface ApplicationItem {
   exam_fee_receipt_url?: string | null;
   online_class_link?: string | null;
   microsoft_email?: string | null;
+  award_message?: string | null;
+  voucher_status?: string | null;
+  voucher_instructions?: string | null;
+  exam_schedule_details?: string | null;
+  post_exam_steps?: string | null;
   created_at: string;
 }
 
@@ -72,11 +77,21 @@ export default function AdminPortalPage() {
   const [questionPdfFile, setQuestionPdfFile] = useState<File | null>(null);
   const [uploadingPdf, setUploadingPdf] = useState(false);
 
-  // Step 03 Individual Exam & Class fields in Modal
+  // Step 03 Individual Exam & Class fields
   const [classLinkInput, setClassLinkInput] = useState("");
   const [examFeeInfoInput, setExamFeeInfoInput] = useState("");
   const [examFeeStatusInput, setExamFeeStatusInput] = useState("unpaid");
   const [savingStep03, setSavingStep03] = useState(false);
+
+  // Step 04 Award, Voucher Status, CATC Schedule & Post-Exam fields
+  const [awardMessageInput, setAwardMessageInput] = useState("");
+  const [voucherStatusInput, setVoucherStatusInput] = useState(
+    "Allocated & Ready (CATC Proctor)"
+  );
+  const [voucherInstructionsInput, setVoucherInstructionsInput] = useState("");
+  const [examScheduleInput, setExamScheduleInput] = useState("");
+  const [postExamStepsInput, setPostExamStepsInput] = useState("");
+  const [savingStep04, setSavingStep04] = useState(false);
 
   // Daily Lessons Upload states
   const [lessonDate, setLessonDate] = useState("");
@@ -147,12 +162,37 @@ export default function AdminPortalPage() {
   const openScholarModal = (app: ApplicationItem) => {
     setSelectedApp(app);
     setQuestionPdfFile(null);
+
+    // Step 03 defaults
     setClassLinkInput(app.online_class_link || "");
     setExamFeeInfoInput(
       app.exam_fee_info ||
         "MOS Exam Fee: Please transfer via KBZPay / WavePay (09xxxxxxxxx) and upload your receipt screenshot."
     );
     setExamFeeStatusInput(app.exam_fee_status || "unpaid");
+
+    // Step 04 defaults
+    setAwardMessageInput(
+      app.award_message ||
+        `Dear ${app.full_name},\n\nCongratulations! On behalf of Coding Cloud Best IT Solution and our Certiport Authorized Testing Center (CATC) partner, you have been officially awarded the Microsoft Office Specialist (MOS) Certification Scholarship.`
+    );
+    setVoucherStatusInput(
+      app.voucher_status || "Allocated & Ready (CATC Proctor)"
+    );
+    setVoucherInstructionsInput(
+      app.voucher_instructions ||
+        `• Your Certiport MOS Exam Voucher is allocated and managed directly by our CATC Proctor.\n• Please verify your Certiport login and Microsoft Account (${
+          app.microsoft_email || app.email
+        }) before the exam date.`
+    );
+    setExamScheduleInput(
+      app.exam_schedule_details ||
+        "• Exam Date & Time: To be confirmed via Viber/Email\n• Testing Center (CATC): Coding Cloud / Partner Certiport Authorized Testing Center\n• Bring Original NRC / ID matching your application photo."
+    );
+    setPostExamStepsInput(
+      app.post_exam_steps ||
+        "1. View instant score report upon finishing the exam.\n2. Download your Official Certificate PDF from certiport.com -> My Transcript.\n3. Claim your Microsoft Credly Digital Badge via email."
+    );
   };
 
   const handleStatusChange = async (id: string, newStatus: string) => {
@@ -217,13 +257,55 @@ export default function AdminPortalPage() {
         );
         setSelectedApp(data.application);
         setToastMsg(
-          `Saved Online Class & Exam Fee settings for ${data.application.full_name}.`
+          `Saved Step 03 Class & Exam Fee settings for ${data.application.full_name}.`
         );
       } else {
-        setErrorMsg(data.error || "Failed to save Exam & Class details.");
+        setErrorMsg(data.error || "Failed to save Step 03 details.");
       }
     } finally {
       setSavingStep03(false);
+    }
+  };
+
+  const handleSaveStep04Details = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedApp) return;
+    setSavingStep04(true);
+    setToastMsg("");
+
+    try {
+      const res = await fetch("/api/admin/applications", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-password": adminPassword,
+        },
+        body: JSON.stringify({
+          id: selectedApp.id,
+          award_message: awardMessageInput,
+          voucher_status: voucherStatusInput,
+          voucher_instructions: voucherInstructionsInput,
+          exam_schedule_details: examScheduleInput,
+          post_exam_steps: postExamStepsInput,
+        }),
+      });
+      const data = await res.json();
+
+      if (res.ok && data.application) {
+        setApplications((prev) =>
+          prev.map((item) =>
+            item.id === selectedApp.id ? data.application : item
+          )
+        );
+        setSelectedApp(data.application);
+        setToastMsg(
+          `Saved Step 04 Award, Voucher & CATC Schedule for ${data.application.full_name}.`
+        );
+      } else {
+        setErrorMsg(data.error || "Failed to save Step 04 details.");
+      }
+    } finally {
+      setSavingStep04(false);
     }
   };
 
@@ -755,7 +837,7 @@ export default function AdminPortalPage() {
         </section>
       </main>
 
-      {/* Details, Placement Test & Step 03 Exam/Class Modal */}
+      {/* Details, Placement Test, Step 03 & Step 04 Modal */}
       {selectedApp && (
         <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
           <div className="max-w-3xl w-full bg-zinc-900 border border-zinc-800 rounded-2xl p-6 sm:p-8 space-y-5 max-h-[90vh] overflow-y-auto">
@@ -790,10 +872,109 @@ export default function AdminPortalPage() {
               </button>
             </div>
 
+            {/* STEP 04: Award Letter, Voucher Status & CATC Schedule */}
+            <form
+              onSubmit={handleSaveStep04Details}
+              className="rounded-xl bg-zinc-950 border-2 border-amber-400/60 p-4 space-y-3.5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-amber-400">
+                  Step 04: Scholarship Award, Voucher Status &amp; CATC Schedule
+                </h3>
+                <span className="text-[11px] text-zinc-400">
+                  Visible when Status = Awarded
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                    Scholarship Award Letter / Congratulations Message
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={awardMessageInput}
+                    onChange={(e) => setAwardMessageInput(e.target.value)}
+                    className="w-full rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2 text-xs text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                    Voucher Status (Shown to Scholar)
+                  </label>
+                  <select
+                    value={voucherStatusInput}
+                    onChange={(e) => setVoucherStatusInput(e.target.value)}
+                    className="w-full rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2 text-xs text-emerald-400 font-semibold"
+                  >
+                    <option value="Allocated & Ready (CATC Proctor)">
+                      Allocated &amp; Ready (CATC Proctor)
+                    </option>
+                    <option value="Pending CATC Allocation">
+                      Pending CATC Allocation
+                    </option>
+                    <option value="Exam Scheduled">Exam Scheduled</option>
+                    <option value="Exam Completed / Certified">
+                      Exam Completed / Certified
+                    </option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                    Exam Schedule &amp; CATC Testing Center Details
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={examScheduleInput}
+                    onChange={(e) => setExamScheduleInput(e.target.value)}
+                    className="w-full rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2 text-xs text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                    Voucher &amp; Exam Check-in Instructions
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={voucherInstructionsInput}
+                    onChange={(e) =>
+                      setVoucherInstructionsInput(e.target.value)
+                    }
+                    className="w-full rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2 text-xs text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                    Post-Exam &amp; Certification Next Steps
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={postExamStepsInput}
+                    onChange={(e) => setPostExamStepsInput(e.target.value)}
+                    className="w-full rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2 text-xs text-white"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={savingStep04}
+                className="rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold px-4 py-2 text-xs transition cursor-pointer"
+              >
+                {savingStep04
+                  ? "Saving..."
+                  : "Save Step 04 Award & Exam Details"}
+              </button>
+            </form>
+
             {/* Step 03: Online Class Link, Exam Fee & Microsoft Account */}
             <form
               onSubmit={handleSaveStep03Details}
-              className="rounded-xl bg-zinc-950 border border-amber-400/40 p-4 space-y-4"
+              className="rounded-xl bg-zinc-950 border border-zinc-800 p-4 space-y-4"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-amber-400">
@@ -864,11 +1045,11 @@ export default function AdminPortalPage() {
               <button
                 type="submit"
                 disabled={savingStep03}
-                className="rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold px-4 py-2 text-xs transition cursor-pointer"
+                className="rounded-lg bg-zinc-800 hover:bg-zinc-700 text-amber-400 font-bold px-4 py-2 text-xs transition cursor-pointer"
               >
                 {savingStep03
                   ? "Saving..."
-                  : "Save Class Link & Exam Fee Settings"}
+                  : "Save Step 03 Class & Exam Fee Settings"}
               </button>
             </form>
 

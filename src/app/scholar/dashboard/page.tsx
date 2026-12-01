@@ -40,6 +40,11 @@ interface ScholarApplication {
   exam_fee_receipt_url?: string | null;
   online_class_link?: string | null;
   microsoft_email?: string | null;
+  award_message?: string | null;
+  voucher_status?: string | null;
+  voucher_instructions?: string | null;
+  exam_schedule_details?: string | null;
+  post_exam_steps?: string | null;
   created_at: string;
 }
 
@@ -326,7 +331,9 @@ export default function ScholarDashboardPage() {
                   </p>
                 </div>
                 <span className="px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider bg-amber-400 text-zinc-950">
-                  {appData.status || "New"}
+                  {appData.status === "approved"
+                    ? "Awarded"
+                    : appData.status || "New"}
                 </span>
               </div>
 
@@ -354,9 +361,78 @@ export default function ScholarDashboardPage() {
               </div>
             </section>
 
+            {/* STEP 04: Official Scholarship Award, Voucher Status, CATC Schedule & Next Steps */}
+            {activeStep >= 3 && (
+              <section className="rounded-2xl bg-gradient-to-br from-zinc-900 via-zinc-900 to-amber-950/30 border-2 border-amber-400 p-6 sm:p-8 space-y-6 shadow-2xl">
+                {/* Award Letter & Congratulations */}
+                <div className="border-b border-amber-400/30 pb-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-amber-400 text-zinc-950">
+                      Step 04 &bull; Official Scholarship Award
+                    </span>
+                    <span className="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                      Voucher Status:{" "}
+                      {appData.voucher_status ||
+                        "Allocated & Ready (CATC Proctor)"}
+                    </span>
+                  </div>
+
+                  <h3 className="text-2xl font-extrabold text-white">
+                    Congratulations, {appData.full_name}!
+                  </h3>
+
+                  <div className="rounded-xl bg-zinc-950/90 border border-amber-400/30 p-5 text-sm text-zinc-200 leading-relaxed whitespace-pre-line">
+                    {appData.award_message ||
+                      `Dear ${appData.full_name},\n\nOn behalf of Coding Cloud Best IT Solution and our Certiport Authorized Testing Center (CATC) partner, we are pleased to formally award you the Microsoft Office Specialist (MOS) Certification Scholarship.\n\nYour official Certiport exam seat and exam voucher have been allocated for your upcoming certification session. Please carefully review your Exam Schedule, Testing Center instructions, and Post-Exam steps below.`}
+                  </div>
+                </div>
+
+                {/* Grid: Exam Schedule / CATC Details + Voucher Instructions */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {/* Exam Schedule & CATC Details */}
+                  <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-5 space-y-2.5">
+                    <h4 className="text-sm font-bold text-amber-400">
+                      Exam Schedule &amp; CATC Testing Center Details
+                    </h4>
+                    <div className="text-xs text-zinc-300 leading-relaxed whitespace-pre-line">
+                      {appData.exam_schedule_details ||
+                        "• Testing Center: Coding Cloud / Partner Certiport Authorized Testing Center (CATC)\n• Exam Format: Live-in-the-App Microsoft Office Specialist (MOS)\n• Required Documents: Original NRC / Government ID matching your profile photo\n• Arrival / Check-in: Please be ready at least 30 minutes before your scheduled exam slot."}
+                    </div>
+                  </div>
+
+                  {/* Voucher & Proctor Instructions */}
+                  <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-5 space-y-2.5">
+                    <h4 className="text-sm font-bold text-amber-400">
+                      Certiport Exam Voucher &amp; Session Instructions
+                    </h4>
+                    <div className="text-xs text-zinc-300 leading-relaxed whitespace-pre-line">
+                      {appData.voucher_instructions ||
+                        `• Voucher Status: ${
+                          appData.voucher_status ||
+                          "Allocated & Managed by CATC Proctor"
+                        }\n• Your exam voucher is pre-assigned directly to your Certiport candidate profile by our Testing Center Administrator.\n• Ensure you know your Certiport login credentials and verified Microsoft Account (${
+                          appData.microsoft_email || appData.email
+                        }) prior to exam check-in.`}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Post-Exam & Certification Next Steps */}
+                <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-5 space-y-2.5">
+                  <h4 className="text-sm font-bold text-amber-400">
+                    Post-Exam &amp; Official Certification Next Steps
+                  </h4>
+                  <div className="text-xs text-zinc-300 leading-relaxed whitespace-pre-line">
+                    {appData.post_exam_steps ||
+                      "1. Immediate Score Report: Upon completing your MOS exam, your official score report will be generated immediately in your Certiport account.\n2. Official Digital Certificate: Log in to certiport.com -> My Transcript to download your official Microsoft Office Specialist PDF certificate.\n3. Credly Digital Badge: Accept your verified Microsoft Credly badge invitation sent to your email to share on LinkedIn and your CV."}
+                  </div>
+                </div>
+              </section>
+            )}
+
             {/* STEP 03: Shortlisted / Exam Classroom & Exam Hub */}
             {activeStep >= 2 && (
-              <section className="rounded-2xl bg-zinc-900 border-2 border-amber-400/60 p-6 space-y-6">
+              <section className="rounded-2xl bg-zinc-900 border border-amber-400/50 p-6 space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 pb-4">
                   <div>
                     <span className="text-xs font-bold uppercase tracking-widest text-amber-400">
