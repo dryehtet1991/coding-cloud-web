@@ -3,6 +3,8 @@
 import React, { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 
+type TrialRole = "Admin" | "Teacher" | "Parent";
+
 interface SmsClass {
   id: string;
   class_name: string;
@@ -39,6 +41,7 @@ interface SmsInvoice {
 }
 
 export default function SmsTrialPage() {
+  const [role, setRole] = useState<TrialRole>("Admin");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [activeTab, setActiveTab] = useState<
@@ -66,6 +69,18 @@ export default function SmsTrialPage() {
   useEffect(() => {
     setTodayStr(new Date().toISOString().slice(0, 10));
   }, []);
+
+  const handleRoleSwitch = (nextRole: TrialRole) => {
+    setRole(nextRole);
+    setErrorMsg("");
+    if (nextRole === "Teacher") {
+      setActiveTab("attendance");
+    } else if (nextRole === "Parent") {
+      setActiveTab("students");
+    } else {
+      setActiveTab("students");
+    }
+  };
 
   const loadWorkspace = useCallback(async () => {
     setErrorMsg("");
@@ -99,6 +114,8 @@ export default function SmsTrialPage() {
 
   const handleAddStudent = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (role !== "Admin") return;
+
     setErrorMsg("");
     setInfoMsg("");
     setBusy(true);
@@ -136,6 +153,8 @@ export default function SmsTrialPage() {
     student: SmsStudent,
     nextStatus: string
   ) => {
+    if (role !== "Admin" && role !== "Teacher") return;
+
     setErrorMsg("");
     setBusy(true);
     try {
@@ -207,6 +226,24 @@ export default function SmsTrialPage() {
     (s) => s === "Present"
   ).length;
 
+  const availableTabs: { key: "students" | "attendance" | "invoices"; label: string }[] =
+    role === "Admin"
+      ? [
+          { key: "students", label: "Students" },
+          { key: "attendance", label: "Daily Attendance" },
+          { key: "invoices", label: "Fee Invoices" },
+        ]
+      : role === "Teacher"
+      ? [
+          { key: "attendance", label: "Daily Attendance" },
+          { key: "students", label: "Class Roster" },
+        ]
+      : [
+          { key: "students", label: "Student Info" },
+          { key: "attendance", label: "Attendance Record" },
+          { key: "invoices", label: "Fee Invoices" },
+        ];
+
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 px-4 py-8">
       <div className="max-w-6xl mx-auto space-y-6">
@@ -222,6 +259,9 @@ export default function SmsTrialPage() {
               </Link>
               <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-400/15 text-amber-300 border border-amber-400/30 font-semibold">
                 TRIAL VERSION
+              </span>
+              <span className="text-xs px-2.5 py-0.5 rounded-full bg-zinc-800 text-zinc-200 border border-zinc-700 font-semibold">
+                Role: {role}
               </span>
             </div>
             <h1 className="text-2xl font-bold text-white mt-1">
@@ -248,6 +288,29 @@ export default function SmsTrialPage() {
             >
               Request Full System &rarr;
             </Link>
+          </div>
+        </div>
+
+        {/* Role Switcher */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-zinc-900/80 border border-zinc-800 px-4 py-3">
+          <div className="text-xs text-zinc-400">
+            Switch Trial Demo Role to test permissions:
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {(["Admin", "Teacher", "Parent"] as TrialRole[]).map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => handleRoleSwitch(r)}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                  role === r
+                    ? "bg-amber-400 text-zinc-950"
+                    : "bg-zinc-950 text-zinc-300 hover:bg-zinc-800 border border-zinc-800"
+                }`}
+              >
+                {r} View
+              </button>
+            ))}
           </div>
         </div>
 
@@ -295,24 +358,18 @@ export default function SmsTrialPage() {
 
         {/* Navigation Tabs */}
         <div className="flex gap-2 border-b border-zinc-800 pb-3">
-          {(
-            [
-              ["students", "Students"],
-              ["attendance", "Daily Attendance"],
-              ["invoices", "Fee Invoices"],
-            ] as const
-          ).map(([key, label]) => (
+          {availableTabs.map((tab) => (
             <button
-              key={key}
+              key={tab.key}
               type="button"
-              onClick={() => setActiveTab(key)}
+              onClick={() => setActiveTab(tab.key)}
               className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
-                activeTab === key
+                activeTab === tab.key
                   ? "bg-amber-400 text-zinc-950"
                   : "bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
               }`}
             >
-              {label}
+              {tab.label}
             </button>
           ))}
         </div>
@@ -322,95 +379,105 @@ export default function SmsTrialPage() {
             Loading SMS Trial workspace...
           </div>
         ) : activeTab === "students" ? (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Add Student Form */}
-            <form
-              onSubmit={handleAddStudent}
-              className="rounded-2xl bg-zinc-900 border border-zinc-800 p-5 space-y-3.5 h-fit"
-            >
-              <h2 className="text-base font-bold text-white">
-                Add Trial Student
-              </h2>
-              <div>
-                <label className="block text-xs text-zinc-400 mb-1">
-                  Student Code *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={studentCode}
-                  onChange={(e) => setStudentCode(e.target.value)}
-                  placeholder="STU-004"
-                  className="w-full rounded-xl bg-zinc-950 border border-zinc-700 px-3 py-2 text-sm text-white"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-zinc-400 mb-1">
-                  Full Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Su Myat Noe"
-                  className="w-full rounded-xl bg-zinc-950 border border-zinc-700 px-3 py-2 text-sm text-white"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-zinc-400 mb-1">
-                  Class
-                </label>
-                <select
-                  value={classId}
-                  onChange={(e) => setClassId(e.target.value)}
-                  className="w-full rounded-xl bg-zinc-950 border border-zinc-700 px-3 py-2 text-sm text-white [color-scheme:dark]"
-                >
-                  {classes.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.class_name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="grid grid-cols-2 gap-2.5">
+          <div
+            className={`grid grid-cols-1 ${
+              role === "Admin" ? "lg:grid-cols-3" : "lg:grid-cols-1"
+            } gap-6`}
+          >
+            {/* Add Student Form (Admin Only) */}
+            {role === "Admin" && (
+              <form
+                onSubmit={handleAddStudent}
+                className="rounded-2xl bg-zinc-900 border border-zinc-800 p-5 space-y-3.5 h-fit"
+              >
+                <h2 className="text-base font-bold text-white">
+                  Add Trial Student
+                </h2>
                 <div>
                   <label className="block text-xs text-zinc-400 mb-1">
-                    Gender
-                  </label>
-                  <select
-                    value={gender}
-                    onChange={(e) => setGender(e.target.value)}
-                    className="w-full rounded-xl bg-zinc-950 border border-zinc-700 px-3 py-2 text-sm text-white [color-scheme:dark]"
-                  >
-                    <option value="Male">Male</option>
-                    <option value="Female">Female</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs text-zinc-400 mb-1">
-                    Guardian Phone
+                    Student Code *
                   </label>
                   <input
                     type="text"
-                    value={guardianPhone}
-                    onChange={(e) => setGuardianPhone(e.target.value)}
-                    placeholder="09..."
+                    required
+                    value={studentCode}
+                    onChange={(e) => setStudentCode(e.target.value)}
+                    placeholder="STU-004"
                     className="w-full rounded-xl bg-zinc-950 border border-zinc-700 px-3 py-2 text-sm text-white"
                   />
                 </div>
-              </div>
-              <button
-                type="submit"
-                disabled={busy}
-                className="w-full rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold py-2.5 text-sm transition cursor-pointer disabled:opacity-50"
-              >
-                {busy ? "Saving..." : "+ Add Student"}
-              </button>
-            </form>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">
+                    Full Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Su Myat Noe"
+                    className="w-full rounded-xl bg-zinc-950 border border-zinc-700 px-3 py-2 text-sm text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">
+                    Class
+                  </label>
+                  <select
+                    value={classId}
+                    onChange={(e) => setClassId(e.target.value)}
+                    className="w-full rounded-xl bg-zinc-950 border border-zinc-700 px-3 py-2 text-sm text-white [color-scheme:dark]"
+                  >
+                    {classes.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.class_name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs text-zinc-400 mb-1">
+                      Gender
+                    </label>
+                    <select
+                      value={gender}
+                      onChange={(e) => setGender(e.target.value)}
+                      className="w-full rounded-xl bg-zinc-950 border border-zinc-700 px-3 py-2 text-sm text-white [color-scheme:dark]"
+                    >
+                      <option value="Male">Male</option>
+                      <option value="Female">Female</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs text-zinc-400 mb-1">
+                      Guardian Phone
+                    </label>
+                    <input
+                      type="text"
+                      value={guardianPhone}
+                      onChange={(e) => setGuardianPhone(e.target.value)}
+                      placeholder="09..."
+                      className="w-full rounded-xl bg-zinc-950 border border-zinc-700 px-3 py-2 text-sm text-white"
+                    />
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold py-2.5 text-sm transition cursor-pointer disabled:opacity-50"
+                >
+                  {busy ? "Saving..." : "+ Add Student"}
+                </button>
+              </form>
+            )}
 
             {/* Students Table */}
-            <div className="lg:col-span-2 rounded-2xl bg-zinc-900 border border-zinc-800 overflow-x-auto">
+            <div
+              className={`${
+                role === "Admin" ? "lg:col-span-2" : "lg:col-span-1"
+              } rounded-2xl bg-zinc-900 border border-zinc-800 overflow-x-auto`}
+            >
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-zinc-800 text-xs uppercase text-zinc-400">
                   <tr>
@@ -453,7 +520,9 @@ export default function SmsTrialPage() {
                   <th className="px-4 py-3">Student</th>
                   <th className="px-4 py-3">Class</th>
                   <th className="px-4 py-3">Today Status</th>
-                  <th className="px-4 py-3">Mark Attendance</th>
+                  {(role === "Admin" || role === "Teacher") && (
+                    <th className="px-4 py-3">Mark Attendance</th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-800/70">
@@ -476,23 +545,25 @@ export default function SmsTrialPage() {
                           {currentStatus}
                         </span>
                       </td>
-                      <td className="px-4 py-3 flex flex-wrap gap-1.5">
-                        {["Present", "Late", "Absent"].map((st) => (
-                          <button
-                            key={st}
-                            type="button"
-                            disabled={busy}
-                            onClick={() => handleAttendanceChange(s, st)}
-                            className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                              currentStatus === st
-                                ? "bg-amber-400 text-zinc-950"
-                                : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
-                            }`}
-                          >
-                            {st}
-                          </button>
-                        ))}
-                      </td>
+                      {(role === "Admin" || role === "Teacher") && (
+                        <td className="px-4 py-3 flex flex-wrap gap-1.5">
+                          {["Present", "Late", "Absent"].map((st) => (
+                            <button
+                              key={st}
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleAttendanceChange(s, st)}
+                              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                                currentStatus === st
+                                  ? "bg-amber-400 text-zinc-950"
+                                  : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
+                              }`}
+                            >
+                              {st}
+                            </button>
+                          ))}
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
