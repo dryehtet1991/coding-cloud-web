@@ -62,7 +62,7 @@ export async function POST(request: Request) {
 
     const resend = new Resend(resendApiKey);
     const fromEmail =
-      process.env.RESEND_FROM_EMAIL || "Coding Cloud <onboarding@resend.dev>";
+      process.env.RESEND_FROM_EMAIL || "Coding Cloud <noreply@codingcloud.asia>";
 
     const { error: emailError } = await resend.emails.send({
       from: fromEmail,

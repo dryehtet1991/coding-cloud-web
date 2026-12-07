@@ -155,7 +155,7 @@ export async function POST(request: Request) {
         process.env.CONTACT_RECEIVER_EMAIL || "admissions@codingcloud.edu.mm";
 
       const { error: emailError } = await resend.emails.send({
-        from: "Coding Cloud <onboarding@resend.dev>",
+        from: "Coding Cloud <>",
         to: receiverEmail,
         subject: `[Coding Cloud] ${inquiryType} - ${fullName}`,
         text: detailsLines.join("\n"),
