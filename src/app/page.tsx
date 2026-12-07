@@ -91,10 +91,16 @@ export default function HomePage() {
             </ul>
           </div>
 
-          <div className="mt-8 pt-6 border-t border-neutral-800">
+          <div className="mt-8 pt-6 border-t border-neutral-800 flex flex-col sm:flex-row gap-3">
+            <Link
+              href="/sms-trial"
+              className="inline-flex items-center justify-center flex-1 py-3 px-4 rounded-xl bg-amber-400 text-neutral-950 font-semibold hover:bg-amber-300 transition text-sm"
+            >
+              Try SMS Demo &rarr;
+            </Link>
             <Link
               href="/solutions"
-              className="inline-flex items-center justify-center w-full py-3 px-5 rounded-xl border border-amber-400/50 bg-amber-400/10 text-amber-300 font-semibold hover:bg-amber-400 hover:text-neutral-950 transition"
+              className="inline-flex items-center justify-center flex-1 py-3 px-4 rounded-xl border border-amber-400/50 bg-amber-400/10 text-amber-300 font-semibold hover:bg-amber-400 hover:text-neutral-950 transition text-sm"
             >
               Explore Solutions &rarr;
             </Link>
