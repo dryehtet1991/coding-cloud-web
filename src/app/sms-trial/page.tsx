@@ -4,6 +4,7 @@ import React, { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 
 type TrialRole = "Admin" | "Teacher" | "Parent";
+type TabKey = "students" | "attendance" | "exam_marks" | "timetable" | "invoices";
 
 interface SmsClass {
   id: string;
@@ -40,19 +41,39 @@ interface SmsInvoice {
   due_date: string | null;
 }
 
+interface SmsExamMark {
+  id: string;
+  student_id: string;
+  class_id: string | null;
+  exam_name: string;
+  subject_name: string;
+  score: number;
+  max_score: number;
+}
+
+interface SmsTimetableItem {
+  id: string;
+  class_id: string | null;
+  day_of_week: string;
+  period_time: string;
+  subject_name: string;
+  teacher_name: string | null;
+  room_no: string | null;
+}
+
 export default function SmsTrialPage() {
   const [role, setRole] = useState<TrialRole>("Admin");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [activeTab, setActiveTab] = useState<
-    "students" | "attendance" | "invoices"
-  >("students");
+  const [activeTab, setActiveTab] = useState<TabKey>("students");
 
   const [schoolName, setSchoolName] = useState("Demo Academy");
   const [classes, setClasses] = useState<SmsClass[]>([]);
   const [students, setStudents] = useState<SmsStudent[]>([]);
   const [attendance, setAttendance] = useState<SmsAttendance[]>([]);
   const [invoices, setInvoices] = useState<SmsInvoice[]>([]);
+  const [examMarks, setExamMarks] = useState<SmsExamMark[]>([]);
+  const [timetable, setTimetable] = useState<SmsTimetableItem[]>([]);
   const [maxStudents, setMaxStudents] = useState(25);
   const [todayStr, setTodayStr] = useState("");
 
@@ -66,6 +87,21 @@ export default function SmsTrialPage() {
   const [gender, setGender] = useState("Male");
   const [guardianPhone, setGuardianPhone] = useState("");
 
+  // Exam Mark Form State
+  const [markStudentId, setMarkStudentId] = useState("");
+  const [examName, setExamName] = useState("Term 1 Exam");
+  const [subjectName, setSubjectName] = useState("");
+  const [score, setScore] = useState("85");
+  const [maxScore, setMaxScore] = useState("100");
+
+  // Timetable Form State
+  const [ttClassId, setTtClassId] = useState("");
+  const [dayOfWeek, setDayOfWeek] = useState("Monday");
+  const [periodTime, setPeriodTime] = useState("10:30 - 11:15");
+  const [ttSubject, setTtSubject] = useState("");
+  const [ttTeacher, setTtTeacher] = useState("");
+  const [ttRoom, setTtRoom] = useState("Room 101");
+
   useEffect(() => {
     setTodayStr(new Date().toISOString().slice(0, 10));
   }, []);
@@ -75,8 +111,6 @@ export default function SmsTrialPage() {
     setErrorMsg("");
     if (nextRole === "Teacher") {
       setActiveTab("attendance");
-    } else if (nextRole === "Parent") {
-      setActiveTab("students");
     } else {
       setActiveTab("students");
     }
@@ -96,10 +130,17 @@ export default function SmsTrialPage() {
         setStudents(data.students || []);
         setAttendance(data.attendance || []);
         setInvoices(data.invoices || []);
+        setExamMarks(data.examMarks || []);
+        setTimetable(data.timetable || []);
         setMaxStudents(data.limits?.maxStudents || 25);
-        setClassId((prev) =>
-          !prev && data.classes?.length > 0 ? data.classes[0].id : prev
-        );
+
+        if (data.classes?.length > 0) {
+          setClassId((prev) => prev || data.classes[0].id);
+          setTtClassId((prev) => prev || data.classes[0].id);
+        }
+        if (data.students?.length > 0) {
+          setMarkStudentId((prev) => prev || data.students[0].id);
+        }
       }
     } catch {
       setErrorMsg("Network error while loading SMS trial.");
@@ -137,6 +178,9 @@ export default function SmsTrialPage() {
         setErrorMsg(data.error || "Failed to add student.");
       } else {
         setStudents(data.students || []);
+        if (data.students?.length > 0 && !markStudentId) {
+          setMarkStudentId(data.students[0].id);
+        }
         setStudentCode("");
         setFullName("");
         setGuardianPhone("");
@@ -186,6 +230,80 @@ export default function SmsTrialPage() {
     }
   };
 
+  const handleAddExamMark = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (role !== "Admin" && role !== "Teacher") return;
+
+    setErrorMsg("");
+    setInfoMsg("");
+    setBusy(true);
+    try {
+      const selectedStudent = students.find((s) => s.id === markStudentId);
+      const res = await fetch("/api/sms-trial", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "add_exam_mark",
+          student_id: markStudentId,
+          class_id: selectedStudent?.class_id || null,
+          exam_name: examName,
+          subject_name: subjectName,
+          score: Number(score),
+          max_score: Number(maxScore),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorMsg(data.error || "Failed to save exam mark.");
+      } else {
+        setExamMarks(data.examMarks || []);
+        setSubjectName("");
+        setInfoMsg("Exam mark saved successfully.");
+      }
+    } catch {
+      setErrorMsg("Network error while saving exam mark.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleAddTimetable = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (role !== "Admin" && role !== "Teacher") return;
+
+    setErrorMsg("");
+    setInfoMsg("");
+    setBusy(true);
+    try {
+      const res = await fetch("/api/sms-trial", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "add_timetable",
+          class_id: ttClassId || null,
+          day_of_week: dayOfWeek,
+          period_time: periodTime,
+          subject_name: ttSubject,
+          teacher_name: ttTeacher,
+          room_no: ttRoom,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorMsg(data.error || "Failed to add timetable entry.");
+      } else {
+        setTimetable(data.timetable || []);
+        setTtSubject("");
+        setTtTeacher("");
+        setInfoMsg("Timetable period added successfully.");
+      }
+    } catch {
+      setErrorMsg("Network error while adding timetable period.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleResetDemo = async () => {
     setErrorMsg("");
     setInfoMsg("");
@@ -204,6 +322,8 @@ export default function SmsTrialPage() {
         setStudents(data.students || []);
         setAttendance(data.attendance || []);
         setInvoices(data.invoices || []);
+        setExamMarks(data.examMarks || []);
+        setTimetable(data.timetable || []);
         setInfoMsg("Demo workspace has been reset to default sample data.");
       }
     } catch {
@@ -226,20 +346,28 @@ export default function SmsTrialPage() {
     (s) => s === "Present"
   ).length;
 
-  const availableTabs: { key: "students" | "attendance" | "invoices"; label: string }[] =
+  const canEditAcademic = role === "Admin" || role === "Teacher";
+
+  const availableTabs: { key: TabKey; label: string }[] =
     role === "Admin"
       ? [
           { key: "students", label: "Students" },
           { key: "attendance", label: "Daily Attendance" },
+          { key: "exam_marks", label: "Exam Marks" },
+          { key: "timetable", label: "Timetable" },
           { key: "invoices", label: "Fee Invoices" },
         ]
       : role === "Teacher"
       ? [
           { key: "attendance", label: "Daily Attendance" },
+          { key: "exam_marks", label: "Exam Marks" },
+          { key: "timetable", label: "Timetable" },
           { key: "students", label: "Class Roster" },
         ]
       : [
           { key: "students", label: "Student Info" },
+          { key: "exam_marks", label: "Exam Marks" },
+          { key: "timetable", label: "Timetable" },
           { key: "attendance", label: "Attendance Record" },
           { key: "invoices", label: "Fee Invoices" },
         ];
@@ -349,15 +477,15 @@ export default function SmsTrialPage() {
             </div>
           </div>
           <div className="rounded-2xl bg-zinc-900 border border-zinc-800 p-4">
-            <div className="text-xs text-zinc-400">Sample Invoices</div>
+            <div className="text-xs text-zinc-400">Timetable Periods</div>
             <div className="text-2xl font-bold text-white mt-1">
-              {invoices.length}
+              {timetable.length}
             </div>
           </div>
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex gap-2 border-b border-zinc-800 pb-3">
+        <div className="flex flex-wrap gap-2 border-b border-zinc-800 pb-3">
           {availableTabs.map((tab) => (
             <button
               key={tab.key}
@@ -384,7 +512,6 @@ export default function SmsTrialPage() {
               role === "Admin" ? "lg:grid-cols-3" : "lg:grid-cols-1"
             } gap-6`}
           >
-            {/* Add Student Form (Admin Only) */}
             {role === "Admin" && (
               <form
                 onSubmit={handleAddStudent}
@@ -472,7 +599,6 @@ export default function SmsTrialPage() {
               </form>
             )}
 
-            {/* Students Table */}
             <div
               className={`${
                 role === "Admin" ? "lg:col-span-2" : "lg:col-span-1"
@@ -569,6 +695,290 @@ export default function SmsTrialPage() {
                 })}
               </tbody>
             </table>
+          </div>
+        ) : activeTab === "exam_marks" ? (
+          <div
+            className={`grid grid-cols-1 ${
+              canEditAcademic ? "lg:grid-cols-3" : "lg:grid-cols-1"
+            } gap-6`}
+          >
+            {canEditAcademic && (
+              <form
+                onSubmit={handleAddExamMark}
+                className="rounded-2xl bg-zinc-900 border border-zinc-800 p-5 space-y-3.5 h-fit"
+              >
+                <h2 className="text-base font-bold text-white">
+                  Record Exam Mark
+                </h2>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">
+                    Student *
+                  </label>
+                  <select
+                    value={markStudentId}
+                    onChange={(e) => setMarkStudentId(e.target.value)}
+                    className="w-full rounded-xl bg-zinc-950 border border-zinc-700 px-3 py-2 text-sm text-white [color-scheme:dark]"
+                  >
+                    {students.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.full_name} ({s.student_code})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">
+                    Exam Name
+                  </label>
+                  <input
+                    type="text"
+                    value={examName}
+                    onChange={(e) => setExamName(e.target.value)}
+                    placeholder="Term 1 Exam"
+                    className="w-full rounded-xl bg-zinc-950 border border-zinc-700 px-3 py-2 text-sm text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">
+                    Subject *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={subjectName}
+                    onChange={(e) => setSubjectName(e.target.value)}
+                    placeholder="Mathematics"
+                    className="w-full rounded-xl bg-zinc-950 border border-zinc-700 px-3 py-2 text-sm text-white"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs text-zinc-400 mb-1">
+                      Score
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="1000"
+                      value={score}
+                      onChange={(e) => setScore(e.target.value)}
+                      className="w-full rounded-xl bg-zinc-950 border border-zinc-700 px-3 py-2 text-sm text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-zinc-400 mb-1">
+                      Max Score
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="1000"
+                      value={maxScore}
+                      onChange={(e) => setMaxScore(e.target.value)}
+                      className="w-full rounded-xl bg-zinc-950 border border-zinc-700 px-3 py-2 text-sm text-white"
+                    />
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold py-2.5 text-sm transition cursor-pointer disabled:opacity-50"
+                >
+                  {busy ? "Saving..." : "+ Save Exam Mark"}
+                </button>
+              </form>
+            )}
+
+            <div
+              className={`${
+                canEditAcademic ? "lg:col-span-2" : "lg:col-span-1"
+              } rounded-2xl bg-zinc-900 border border-zinc-800 overflow-x-auto`}
+            >
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-zinc-800 text-xs uppercase text-zinc-400">
+                  <tr>
+                    <th className="px-4 py-3">Student</th>
+                    <th className="px-4 py-3">Exam</th>
+                    <th className="px-4 py-3">Subject</th>
+                    <th className="px-4 py-3">Score</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-800/70">
+                  {examMarks.map((m) => (
+                    <tr key={m.id} className="hover:bg-zinc-800/40">
+                      <td className="px-4 py-3 font-medium text-white">
+                        {studentMap.get(m.student_id) || "-"}
+                      </td>
+                      <td className="px-4 py-3 text-zinc-300">{m.exam_name}</td>
+                      <td className="px-4 py-3 text-amber-400 font-medium">
+                        {m.subject_name}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-white">
+                        {m.score} / {m.max_score}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : activeTab === "timetable" ? (
+          <div
+            className={`grid grid-cols-1 ${
+              canEditAcademic ? "lg:grid-cols-3" : "lg:grid-cols-1"
+            } gap-6`}
+          >
+            {canEditAcademic && (
+              <form
+                onSubmit={handleAddTimetable}
+                className="rounded-2xl bg-zinc-900 border border-zinc-800 p-5 space-y-3.5 h-fit"
+              >
+                <h2 className="text-base font-bold text-white">
+                  Add Timetable Period
+                </h2>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">
+                    Class
+                  </label>
+                  <select
+                    value={ttClassId}
+                    onChange={(e) => setTtClassId(e.target.value)}
+                    className="w-full rounded-xl bg-zinc-950 border border-zinc-700 px-3 py-2 text-sm text-white [color-scheme:dark]"
+                  >
+                    {classes.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.class_name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs text-zinc-400 mb-1">
+                      Day
+                    </label>
+                    <select
+                      value={dayOfWeek}
+                      onChange={(e) => setDayOfWeek(e.target.value)}
+                      className="w-full rounded-xl bg-zinc-950 border border-zinc-700 px-3 py-2 text-sm text-white [color-scheme:dark]"
+                    >
+                      {[
+                        "Monday",
+                        "Tuesday",
+                        "Wednesday",
+                        "Thursday",
+                        "Friday",
+                      ].map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs text-zinc-400 mb-1">
+                      Time *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={periodTime}
+                      onChange={(e) => setPeriodTime(e.target.value)}
+                      placeholder="09:00 - 09:45"
+                      className="w-full rounded-xl bg-zinc-950 border border-zinc-700 px-3 py-2 text-sm text-white"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">
+                    Subject *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={ttSubject}
+                    onChange={(e) => setTtSubject(e.target.value)}
+                    placeholder="Mathematics"
+                    className="w-full rounded-xl bg-zinc-950 border border-zinc-700 px-3 py-2 text-sm text-white"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs text-zinc-400 mb-1">
+                      Teacher
+                    </label>
+                    <input
+                      type="text"
+                      value={ttTeacher}
+                      onChange={(e) => setTtTeacher(e.target.value)}
+                      placeholder="Daw Su Su"
+                      className="w-full rounded-xl bg-zinc-950 border border-zinc-700 px-3 py-2 text-sm text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-zinc-400 mb-1">
+                      Room
+                    </label>
+                    <input
+                      type="text"
+                      value={ttRoom}
+                      onChange={(e) => setTtRoom(e.target.value)}
+                      placeholder="Room 101"
+                      className="w-full rounded-xl bg-zinc-950 border border-zinc-700 px-3 py-2 text-sm text-white"
+                    />
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold py-2.5 text-sm transition cursor-pointer disabled:opacity-50"
+                >
+                  {busy ? "Saving..." : "+ Add Period"}
+                </button>
+              </form>
+            )}
+
+            <div
+              className={`${
+                canEditAcademic ? "lg:col-span-2" : "lg:col-span-1"
+              } rounded-2xl bg-zinc-900 border border-zinc-800 overflow-x-auto`}
+            >
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-zinc-800 text-xs uppercase text-zinc-400">
+                  <tr>
+                    <th className="px-4 py-3">Day & Time</th>
+                    <th className="px-4 py-3">Class</th>
+                    <th className="px-4 py-3">Subject</th>
+                    <th className="px-4 py-3">Teacher / Room</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-800/70">
+                  {timetable.map((item) => (
+                    <tr key={item.id} className="hover:bg-zinc-800/40">
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-amber-400 text-xs">
+                          {item.day_of_week}
+                        </div>
+                        <div className="font-mono text-xs text-zinc-300">
+                          {item.period_time}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-zinc-300">
+                        {item.class_id
+                          ? classMap.get(item.class_id) || "-"
+                          : "-"}
+                      </td>
+                      <td className="px-4 py-3 font-medium text-white">
+                        {item.subject_name}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-zinc-400">
+                        {item.teacher_name || "-"} • {item.room_no || "-"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         ) : (
           <div className="rounded-2xl bg-zinc-900 border border-zinc-800 overflow-x-auto">

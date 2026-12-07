@@ -57,35 +57,53 @@ async function fetchWorkspaceData(
   supabase: ReturnType<typeof getSupabaseAdmin>,
   sessionId: string
 ) {
-  const [classesRes, studentsRes, attendanceRes, invoicesRes] =
-    await Promise.all([
-      supabase
-        .from("sms_classes")
-        .select("*")
-        .eq("trial_session_id", sessionId)
-        .order("created_at", { ascending: true }),
-      supabase
-        .from("sms_students")
-        .select("*")
-        .eq("trial_session_id", sessionId)
-        .order("created_at", { ascending: true }),
-      supabase
-        .from("sms_attendance")
-        .select("*")
-        .eq("trial_session_id", sessionId)
-        .order("attendance_date", { ascending: false }),
-      supabase
-        .from("sms_invoices")
-        .select("*")
-        .eq("trial_session_id", sessionId)
-        .order("created_at", { ascending: false }),
-    ]);
+  const [
+    classesRes,
+    studentsRes,
+    attendanceRes,
+    invoicesRes,
+    examMarksRes,
+    timetableRes,
+  ] = await Promise.all([
+    supabase
+      .from("sms_classes")
+      .select("*")
+      .eq("trial_session_id", sessionId)
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("sms_students")
+      .select("*")
+      .eq("trial_session_id", sessionId)
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("sms_attendance")
+      .select("*")
+      .eq("trial_session_id", sessionId)
+      .order("attendance_date", { ascending: false }),
+    supabase
+      .from("sms_invoices")
+      .select("*")
+      .eq("trial_session_id", sessionId)
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("sms_exam_marks")
+      .select("*")
+      .eq("trial_session_id", sessionId)
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("sms_timetable")
+      .select("*")
+      .eq("trial_session_id", sessionId)
+      .order("created_at", { ascending: true }),
+  ]);
 
   return {
     classes: classesRes.data || [],
     students: studentsRes.data || [],
     attendance: attendanceRes.data || [],
     invoices: invoicesRes.data || [],
+    examMarks: examMarksRes.data || [],
+    timetable: timetableRes.data || [],
   };
 }
 
@@ -133,6 +151,14 @@ export async function POST(request: NextRequest) {
     const action = String(body.action || "");
 
     if (action === "reset_demo") {
+      await supabase
+        .from("sms_exam_marks")
+        .delete()
+        .eq("trial_session_id", session.id);
+      await supabase
+        .from("sms_timetable")
+        .delete()
+        .eq("trial_session_id", session.id);
       await supabase
         .from("sms_attendance")
         .delete()
@@ -239,6 +265,72 @@ export async function POST(request: NextRequest) {
           { error: upsertError.message },
           { status: 500 }
         );
+      }
+    } else if (action === "add_exam_mark") {
+      const studentId = String(body.student_id || "");
+      const classId = body.class_id ? String(body.class_id) : null;
+      const examName = String(body.exam_name || "Term 1 Exam").trim();
+      const subjectName = String(body.subject_name || "").trim();
+      const score = Number(body.score ?? 0);
+      const maxScore = Number(body.max_score ?? 100);
+
+      if (!studentId || !subjectName) {
+        return NextResponse.json(
+          { error: "Student and Subject Name are required." },
+          { status: 400 }
+        );
+      }
+
+      const { error: markError } = await supabase.from("sms_exam_marks").upsert(
+        [
+          {
+            trial_session_id: session.id,
+            student_id: studentId,
+            class_id: classId,
+            exam_name: examName || "Term 1 Exam",
+            subject_name: subjectName,
+            score: Number.isFinite(score) ? score : 0,
+            max_score: Number.isFinite(maxScore) && maxScore > 0 ? maxScore : 100,
+          },
+        ],
+        { onConflict: "student_id,exam_name,subject_name" }
+      );
+
+      if (markError) {
+        return NextResponse.json(
+          { error: markError.message },
+          { status: 500 }
+        );
+      }
+    } else if (action === "add_timetable") {
+      const classId = body.class_id ? String(body.class_id) : null;
+      const dayOfWeek = String(body.day_of_week || "Monday").trim();
+      const periodTime = String(body.period_time || "").trim();
+      const subjectName = String(body.subject_name || "").trim();
+      const teacherName = String(body.teacher_name || "").trim();
+      const roomNo = String(body.room_no || "").trim();
+
+      if (!periodTime || !subjectName) {
+        return NextResponse.json(
+          { error: "Period Time and Subject Name are required." },
+          { status: 400 }
+        );
+      }
+
+      const { error: ttError } = await supabase.from("sms_timetable").insert([
+        {
+          trial_session_id: session.id,
+          class_id: classId,
+          day_of_week: dayOfWeek || "Monday",
+          period_time: periodTime,
+          subject_name: subjectName,
+          teacher_name: teacherName || null,
+          room_no: roomNo || null,
+        },
+      ]);
+
+      if (ttError) {
+        return NextResponse.json({ error: ttError.message }, { status: 500 });
       }
     } else {
       return NextResponse.json({ error: "Unsupported action." }, { status: 400 });
