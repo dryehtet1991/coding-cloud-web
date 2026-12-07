@@ -51,6 +51,7 @@ export default function SmsTrialPage() {
   const [attendance, setAttendance] = useState<SmsAttendance[]>([]);
   const [invoices, setInvoices] = useState<SmsInvoice[]>([]);
   const [maxStudents, setMaxStudents] = useState(25);
+  const [todayStr, setTodayStr] = useState("");
 
   const [errorMsg, setErrorMsg] = useState("");
   const [infoMsg, setInfoMsg] = useState("");
@@ -62,7 +63,9 @@ export default function SmsTrialPage() {
   const [gender, setGender] = useState("Male");
   const [guardianPhone, setGuardianPhone] = useState("");
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  useEffect(() => {
+    setTodayStr(new Date().toISOString().slice(0, 10));
+  }, []);
 
   const loadWorkspace = useCallback(async () => {
     setErrorMsg("");
@@ -79,16 +82,16 @@ export default function SmsTrialPage() {
         setAttendance(data.attendance || []);
         setInvoices(data.invoices || []);
         setMaxStudents(data.limits?.maxStudents || 25);
-        if (data.classes?.length > 0 && !classId) {
-          setClassId(data.classes[0].id);
-        }
+        setClassId((prev) =>
+          !prev && data.classes?.length > 0 ? data.classes[0].id : prev
+        );
       }
     } catch {
       setErrorMsg("Network error while loading SMS trial.");
     } finally {
       setLoading(false);
     }
-  }, [classId]);
+  }, []);
 
   useEffect(() => {
     loadWorkspace();
@@ -136,6 +139,7 @@ export default function SmsTrialPage() {
     setErrorMsg("");
     setBusy(true);
     try {
+      const targetDate = todayStr || new Date().toISOString().slice(0, 10);
       const res = await fetch("/api/sms-trial", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -143,7 +147,7 @@ export default function SmsTrialPage() {
           action: "set_attendance",
           student_id: student.id,
           class_id: student.class_id,
-          attendance_date: todayStr,
+          attendance_date: targetDate,
           status: nextStatus,
         }),
       });
@@ -152,7 +156,9 @@ export default function SmsTrialPage() {
         setErrorMsg(data.error || "Failed to update attendance.");
       } else {
         setAttendance(data.attendance || []);
-        setInfoMsg(`Updated ${student.full_name}'s attendance to ${nextStatus}.`);
+        setInfoMsg(
+          `Updated ${student.full_name}'s attendance to ${nextStatus}.`
+        );
       }
     } catch {
       setErrorMsg("Network error while updating attendance.");
@@ -193,7 +199,7 @@ export default function SmsTrialPage() {
 
   const todayAttendanceMap = new Map(
     attendance
-      .filter((a) => a.attendance_date === todayStr)
+      .filter((a) => todayStr && a.attendance_date === todayStr)
       .map((a) => [a.student_id, a.status])
   );
 
@@ -438,7 +444,8 @@ export default function SmsTrialPage() {
         ) : activeTab === "attendance" ? (
           <div className="rounded-2xl bg-zinc-900 border border-zinc-800 overflow-x-auto">
             <div className="px-4 py-3 border-b border-zinc-800 text-xs text-zinc-400">
-              Attendance Date: <strong className="text-white">{todayStr}</strong>
+              Attendance Date:{" "}
+              <strong className="text-white">{todayStr || "Today"}</strong>
             </div>
             <table className="w-full text-left text-sm">
               <thead className="border-b border-zinc-800 text-xs uppercase text-zinc-400">
