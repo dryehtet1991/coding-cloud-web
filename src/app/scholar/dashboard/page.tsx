@@ -4,12 +4,6 @@ import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 
-interface AnswerFileItem {
-  name: string;
-  url: string;
-  uploaded_at: string;
-}
-
 interface LessonItem {
   id: string;
   lesson_date: string;
@@ -33,8 +27,7 @@ interface ScholarApplication {
   message: string;
   photo_url: string | null;
   status: string;
-  question_pdf_url?: string | null;
-  answer_files?: AnswerFileItem[];
+  placement_test_url?: string | null;
   exam_fee_info?: string | null;
   exam_fee_status?: string | null;
   exam_fee_receipt_url?: string | null;
@@ -82,11 +75,6 @@ export default function ScholarDashboardPage() {
   const [city, setCity] = useState("");
   const [education, setEducation] = useState("");
   const [learningMode, setLearningMode] = useState("");
-
-  // Step 02 Placement Test Answer Upload
-  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [uploadingAnswers, setUploadingAnswers] = useState(false);
-  const [uploadError, setUploadError] = useState("");
 
   // Step 03 Exam Fee Receipt & Microsoft Mail States
   const [microsoftEmailInput, setMicrosoftEmailInput] = useState("");
@@ -209,50 +197,6 @@ export default function ScholarDashboardPage() {
     }
   };
 
-  const handleUploadAnswers = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setUploadError("");
-    setFeedback("");
-
-    if (selectedFiles.length === 0) {
-      setUploadError(
-        "Please select your completed .docx, .xlsx, or .pptx file(s)."
-      );
-      return;
-    }
-
-    setUploadingAnswers(true);
-    try {
-      const formData = new FormData();
-      formData.append("email", email);
-      selectedFiles.forEach((f) => formData.append("files", f));
-
-      const res = await fetch("/api/scholar/placement", {
-        method: "POST",
-        body: formData,
-      });
-      const data = await res.json();
-
-      if (!res.ok) {
-        setUploadError(data.error || "Failed to upload answer files.");
-      } else if (data.application) {
-        setAppData(data.application);
-        setSelectedFiles([]);
-        const inputEl = document.getElementById(
-          "placement-answer-input"
-        ) as HTMLInputElement | null;
-        if (inputEl) inputEl.value = "";
-        setFeedback(
-          "Your placement test answer file(s) have been submitted for Admin review."
-        );
-      }
-    } catch {
-      setUploadError("Network error while uploading files.");
-    } finally {
-      setUploadingAnswers(false);
-    }
-  };
-
   const handleSaveExamPrep = async (e: React.FormEvent) => {
     e.preventDefault();
     setExamPrepError("");
@@ -325,14 +269,18 @@ export default function ScholarDashboardPage() {
   };
 
   const activeStep = getStepIndex(appData?.status || "new");
-  const answerFiles = Array.isArray(appData?.answer_files)
-    ? appData.answer_files
-    : [];
   const isExamFeeVerified =
     (appData?.exam_fee_status || "").toLowerCase() === "verified";
   const isReceiptPdf = (appData?.exam_fee_receipt_url || "")
     .toLowerCase()
     .endsWith(".pdf");
+
+  const placementTestHref =
+    appData?.placement_test_url && appData.placement_test_url.trim()
+      ? appData.placement_test_url.trim()
+      : "/scholar/placement-test";
+
+  const isExternalPlacementLink = /^https?:\/\//i.test(placementTestHref);
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100">
@@ -435,7 +383,6 @@ export default function ScholarDashboardPage() {
             {/* STEP 04: Official Scholarship Award, Voucher Status, CATC Schedule & Next Steps */}
             {activeStep >= 3 && (
               <section className="rounded-2xl bg-gradient-to-br from-zinc-900 via-zinc-900 to-amber-950/30 border-2 border-amber-400 p-6 sm:p-8 space-y-6 shadow-2xl">
-                {/* Award Letter & Congratulations */}
                 <div className="border-b border-amber-400/30 pb-5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-amber-400 text-zinc-950">
@@ -458,9 +405,7 @@ export default function ScholarDashboardPage() {
                   </div>
                 </div>
 
-                {/* Grid: Exam Schedule / CATC Details + Voucher Instructions */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {/* Exam Schedule & CATC Details */}
                   <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-5 space-y-2.5">
                     <h4 className="text-sm font-bold text-amber-400">
                       Exam Schedule &amp; CATC Testing Center Details
@@ -471,7 +416,6 @@ export default function ScholarDashboardPage() {
                     </div>
                   </div>
 
-                  {/* Voucher & Proctor Instructions */}
                   <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-5 space-y-2.5">
                     <h4 className="text-sm font-bold text-amber-400">
                       Certiport Exam Voucher &amp; Session Instructions
@@ -488,7 +432,6 @@ export default function ScholarDashboardPage() {
                   </div>
                 </div>
 
-                {/* Post-Exam & Certification Next Steps */}
                 <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-5 space-y-2.5">
                   <h4 className="text-sm font-bold text-amber-400">
                     Post-Exam &amp; Official Certification Next Steps
@@ -526,9 +469,7 @@ export default function ScholarDashboardPage() {
                   </span>
                 </div>
 
-                {/* Top Grid: Online Class Link (+ Verified Receipt Screenshot WebP) + Exam Fee & Microsoft Account */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {/* Left Card: Online Class Link + Verified Exam Fee Receipt (.webp) */}
                   <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-5 flex flex-col justify-between space-y-5">
                     <div className="space-y-3">
                       <h4 className="text-sm font-bold text-amber-400">
@@ -565,7 +506,6 @@ export default function ScholarDashboardPage() {
                       )}
                     </div>
 
-                    {/* Verified Exam Fee Payment Receipt (.webp) + Download Button */}
                     {isExamFeeVerified && appData.exam_fee_receipt_url && (
                       <div className="border-t border-zinc-800 pt-4 space-y-3">
                         <div className="flex items-center justify-between">
@@ -609,7 +549,6 @@ export default function ScholarDashboardPage() {
                     )}
                   </div>
 
-                  {/* Right Card: Exam Fee Payment & Microsoft Mail Account Form */}
                   <form
                     onSubmit={handleSaveExamPrep}
                     className="rounded-xl bg-zinc-950 border border-zinc-800 p-5 space-y-4"
@@ -740,7 +679,7 @@ export default function ScholarDashboardPage() {
               </section>
             )}
 
-            {/* 2 & 3. Announcements (with Placement Test Download & Upload) + Exam / Interview Info */}
+            {/* 2 & 3. Announcements (with Placement Test Portal Link) + Exam / Interview Info */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <section className="rounded-2xl bg-zinc-900 border border-zinc-800 p-6 space-y-4">
                 <h3 className="text-base font-bold text-amber-400">
@@ -748,105 +687,39 @@ export default function ScholarDashboardPage() {
                 </h3>
                 <p className="text-sm text-zinc-300 leading-relaxed">
                   {activeStep >= 1
-                    ? "Please download your assigned Placement Test question paper below and upload your completed Office files."
+                    ? "Your application is under review. Please take the online MOS Placement Test via the portal link below."
                     : "Your application has been received and is currently in the review queue. We will notify you via email or phone (Viber) regarding next steps."}
                 </p>
 
-                {/* Placement Test Box shown in Step 02+ */}
-                {(activeStep >= 1 || appData.question_pdf_url) && (
-                  <div className="rounded-xl bg-zinc-950 border border-amber-400/40 p-4 space-y-4">
+                {/* Placement Test Portal Link shown in Step 02+ */}
+                {activeStep >= 1 && (
+                  <div className="rounded-xl bg-zinc-950 border border-amber-400/40 p-4 space-y-3">
                     <div>
                       <p className="text-xs font-bold uppercase tracking-wider text-amber-400">
                         Placement Test Assessment
                       </p>
-                      {appData.question_pdf_url ? (
-                        <a
-                          href={appData.question_pdf_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          download
-                          className="mt-2.5 inline-flex items-center gap-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold px-4 py-2.5 text-xs transition"
-                        >
-                          <span>&#11015;</span>
-                          <span>
-                            Download Questions for Placement Test (PDF)
-                          </span>
-                        </a>
-                      ) : (
-                        <p className="text-xs text-zinc-400 mt-1.5">
-                          Your custom Question Paper (PDF) is being prepared by
-                          the Admissions Team and will appear here shortly.
-                        </p>
-                      )}
+                      <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
+                        Complete your MOS Placement Test online. Your score will
+                        be graded automatically upon submission.
+                      </p>
                     </div>
 
-                    {/* Answer Files Upload Form */}
-                    <form
-                      onSubmit={handleUploadAnswers}
-                      className="border-t border-zinc-800 pt-3.5 space-y-3"
-                    >
-                      <label
-                        htmlFor="placement-answer-input"
-                        className="block text-xs font-semibold text-zinc-300"
+                    {isExternalPlacementLink ? (
+                      <a
+                        href={placementTestHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold px-4 py-2.5 text-xs transition"
                       >
-                        Upload Completed Answers (*.docx, *.xlsx, *.pptx)
-                      </label>
-                      <input
-                        id="placement-answer-input"
-                        type="file"
-                        multiple
-                        accept=".docx,.xlsx,.pptx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation"
-                        onChange={(e) => {
-                          setUploadError("");
-                          setSelectedFiles(Array.from(e.target.files || []));
-                        }}
-                        className="block w-full text-xs text-zinc-400 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-zinc-800 file:text-amber-400 hover:file:bg-zinc-700 file:cursor-pointer cursor-pointer"
-                      />
-
-                      {uploadError && (
-                        <p className="text-xs text-red-400">{uploadError}</p>
-                      )}
-
-                      <button
-                        type="submit"
-                        disabled={uploadingAnswers}
-                        className="rounded-lg bg-amber-400/20 border border-amber-400/50 hover:bg-amber-400 hover:text-zinc-950 disabled:opacity-50 text-amber-300 font-semibold px-4 py-2 text-xs transition cursor-pointer"
+                        <span>Start Placement Test &rarr;</span>
+                      </a>
+                    ) : (
+                      <Link
+                        href={placementTestHref}
+                        className="inline-flex items-center gap-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold px-4 py-2.5 text-xs transition"
                       >
-                        {uploadingAnswers
-                          ? "Uploading Files..."
-                          : "Submit Completed File(s) \u2192"}
-                      </button>
-                    </form>
-
-                    {/* Previously Uploaded Answer Files */}
-                    {answerFiles.length > 0 && (
-                      <div className="border-t border-zinc-800 pt-3 space-y-1.5">
-                        <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                          Submitted Answer Files ({answerFiles.length})
-                        </p>
-                        <ul className="space-y-1">
-                          {answerFiles.map((item, i) => (
-                            <li
-                              key={`${item.url}-${i}`}
-                              className="flex items-center justify-between text-xs bg-zinc-900 px-3 py-1.5 rounded-lg border border-zinc-800"
-                            >
-                              <a
-                                href={item.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-amber-300 hover:underline truncate max-w-[220px]"
-                              >
-                                {item.name}
-                              </a>
-                              <span className="text-[10px] text-zinc-500">
-                                {new Date(
-                                  item.uploaded_at
-                                ).toLocaleDateString()}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
+                        <span>Start Placement Test &rarr;</span>
+                      </Link>
                     )}
                   </div>
                 )}
