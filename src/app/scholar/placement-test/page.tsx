@@ -44,10 +44,11 @@ export default function MosPlacementTestPage() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
-  // Applicant Info
+  // Applicant Info (pre-filled from Scholar registration)
   const [applicantName, setApplicantName] = useState("");
   const [applicantPhone, setApplicantPhone] = useState("");
   const [applicantEmail, setApplicantEmail] = useState("");
+  const [isRegisteredApplicant, setIsRegisteredApplicant] = useState(false);
   const [selectedTrack, setSelectedTrack] = useState(
     "MOS Associate (Word/Excel/PowerPoint)"
   );
@@ -76,6 +77,58 @@ export default function MosPlacementTestPage() {
     setAnswers(initial);
   }, []);
 
+  const loadApplicantFromRegistration = useCallback(async () => {
+    try {
+      const savedEmail = (localStorage.getItem("cc_scholar_email") || "").trim();
+      const rawProfile = localStorage.getItem("cc_scholar_profile");
+
+      if (rawProfile) {
+        try {
+          const parsed = JSON.parse(rawProfile) as {
+            full_name?: string;
+            phone?: string;
+            email?: string;
+          };
+          if (parsed.full_name) setApplicantName(parsed.full_name);
+          if (parsed.phone) setApplicantPhone(parsed.phone);
+          if (parsed.email) setApplicantEmail(parsed.email);
+          if (parsed.full_name || parsed.phone || parsed.email) {
+            setIsRegisteredApplicant(true);
+          }
+        } catch {
+          // Ignore malformed cached profile
+        }
+      }
+
+      if (savedEmail) {
+        setApplicantEmail((prev) => prev || savedEmail);
+        setIsRegisteredApplicant(true);
+
+        const res = await fetch(
+          `/api/scholar/application?email=${encodeURIComponent(savedEmail)}`,
+          { cache: "no-store" }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.application) {
+            if (data.application.full_name) {
+              setApplicantName(data.application.full_name);
+            }
+            if (data.application.phone) {
+              setApplicantPhone(data.application.phone);
+            }
+            if (data.application.email) {
+              setApplicantEmail(data.application.email);
+            }
+            setIsRegisteredApplicant(true);
+          }
+        }
+      }
+    } catch {
+      // Non-blocking fallback if profile fetch fails
+    }
+  }, []);
+
   const loadQuestions = useCallback(async () => {
     setLoading(true);
     setErrorMsg("");
@@ -99,8 +152,9 @@ export default function MosPlacementTestPage() {
   }, [initializeAnswers]);
 
   useEffect(() => {
+    loadApplicantFromRegistration();
     loadQuestions();
-  }, [loadQuestions]);
+  }, [loadApplicantFromRegistration, loadQuestions]);
 
   const toggleMultiSelect = (qId: string, choice: string) => {
     setAnswers((prev) => {
@@ -202,10 +256,10 @@ export default function MosPlacementTestPage() {
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800 pb-5">
           <div>
             <Link
-              href="/"
+              href="/scholar/dashboard"
               className="text-xs text-amber-400 hover:text-amber-300"
             >
-              &larr; Coding Cloud Home
+              &larr; Back to Scholar Dashboard
             </Link>
             <div className="flex items-center gap-2.5 mt-1">
               <h1 className="text-2xl md:text-3xl font-bold text-white">
@@ -216,8 +270,8 @@ export default function MosPlacementTestPage() {
               </span>
             </div>
             <p className="text-xs md:text-sm text-zinc-400 mt-1">
-              Evaluate your Word, Excel, and PowerPoint readiness for the MOS
-              Scholarship program.
+              Evaluate your Microsoft Word, Excel, and PowerPoint readiness for
+              the MOS Scholarship program.
             </p>
           </div>
         </div>
@@ -265,10 +319,10 @@ export default function MosPlacementTestPage() {
                 Retake Test
               </button>
               <Link
-                href="/#contact"
+                href="/scholar/dashboard"
                 className="px-4 py-2 rounded-xl text-xs font-bold bg-amber-400 hover:bg-amber-300 text-zinc-950 transition"
               >
-                Continue Scholarship Application &rarr;
+                Return to Scholar Dashboard &rarr;
               </Link>
             </div>
           </div>
@@ -282,9 +336,17 @@ export default function MosPlacementTestPage() {
           <form onSubmit={handleSubmit} className="space-y-6">
             {/* Applicant Details */}
             <div className="rounded-2xl bg-zinc-900 border border-zinc-800 p-6 space-y-4">
-              <h2 className="text-base font-bold text-white">
-                Applicant Information
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-base font-bold text-white">
+                  Applicant Information
+                </h2>
+                {isRegisteredApplicant && (
+                  <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-medium">
+                    Loaded from Scholar Registration
+                  </span>
+                )}
+              </div>
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs text-zinc-400 mb-1">
@@ -295,7 +357,7 @@ export default function MosPlacementTestPage() {
                     required
                     value={applicantName}
                     onChange={(e) => setApplicantName(e.target.value)}
-                    placeholder="Your full name"
+                    placeholder="Full name"
                     className="w-full rounded-xl bg-zinc-950 border border-zinc-700 px-3.5 py-2.5 text-sm text-white"
                   />
                 </div>
@@ -308,19 +370,19 @@ export default function MosPlacementTestPage() {
                     required
                     value={applicantPhone}
                     onChange={(e) => setApplicantPhone(e.target.value)}
-                    placeholder="09..."
+                    placeholder="Phone number"
                     className="w-full rounded-xl bg-zinc-950 border border-zinc-700 px-3.5 py-2.5 text-sm text-white"
                   />
                 </div>
                 <div>
                   <label className="block text-xs text-zinc-400 mb-1">
-                    Email (Optional)
+                    Email
                   </label>
                   <input
                     type="email"
                     value={applicantEmail}
                     onChange={(e) => setApplicantEmail(e.target.value)}
-                    placeholder="name@example.com"
+                    placeholder="Email address"
                     className="w-full rounded-xl bg-zinc-950 border border-zinc-700 px-3.5 py-2.5 text-sm text-white"
                   />
                 </div>
@@ -336,8 +398,12 @@ export default function MosPlacementTestPage() {
                     <option value="MOS Associate (Word/Excel/PowerPoint)">
                       MOS Associate (Word / Excel / PowerPoint)
                     </option>
-                    <option value="MOS Word Specialist">MOS Word Specialist</option>
-                    <option value="MOS Excel Specialist">MOS Excel Specialist</option>
+                    <option value="MOS Word Specialist">
+                      MOS Word Specialist
+                    </option>
+                    <option value="MOS Excel Specialist">
+                      MOS Excel Specialist
+                    </option>
                     <option value="MOS PowerPoint Specialist">
                       MOS PowerPoint Specialist
                     </option>
