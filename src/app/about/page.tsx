@@ -225,7 +225,7 @@ export default function AboutPage() {
                 Admissions Email
               </p>
               <p className="mt-1 text-neutral-200 font-medium">
-                admissions@codingcloud.edu.mm
+                admissions@codingcloud.asia
               </p>
             </div>
             <div>
@@ -233,7 +233,7 @@ export default function AboutPage() {
                 Solutions Email
               </p>
               <p className="mt-1 text-neutral-200 font-medium">
-                solutions@codingcloud.com.mm
+                solutions@codingcloud.asia
               </p>
             </div>
           </div>
